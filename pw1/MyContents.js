@@ -45,6 +45,33 @@ class MyContents  {
         this.boxMesh.scale.set(3,2,1);
     }
 
+    buildCircle() {
+        let circleMaterial = new THREE.MeshBasicMaterial( { color: 0xff0000 } );
+        let circleGeometry = new THREE.CircleGeometry( 1, 32 );
+        this.circleMesh = new THREE.Mesh( circleGeometry, circleMaterial );
+        this.circleMesh.rotateX(-Math.PI / 3);
+        this.circleMesh.rotateY(Math.PI / 4);
+        this.circleMesh.position.set(-5,1,-2);
+        this.circleMesh.scale.set(5,4,3);
+    }
+
+    buildCilinder() {
+        let cilinderMaterial = new THREE.MeshBasicMaterial( { color: 0xff8000 } );
+        let cilinderGeometry = new THREE.CylinderGeometry( 1, 1, 2, 32 );
+        this.cilinderMesh = new THREE.Mesh( cilinderGeometry, cilinderMaterial );
+        this.cilinderMesh.rotateX(Math.PI / 2);
+        this.cilinderMesh.position.set(5,1,-2);
+        this.cilinderMesh.scale.set(1,2,1);
+    }
+
+    buildPolyhedron() {
+        let polyhedronMaterial = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
+        let polyhedronGeometry = new THREE.IcosahedronGeometry( 1, 0 );
+        this.polyhedronMesh = new THREE.Mesh( polyhedronGeometry, polyhedronMaterial );
+        this.polyhedronMesh.position.set(-4, 1, 4);
+        this.polyhedronMesh.scale.set(1, 1, 2);
+    }
+
     /**
      * initializes the contents
      */
@@ -71,8 +98,16 @@ class MyContents  {
         const ambientLight = new THREE.AmbientLight( 0x555555 );
         this.app.scene.add( ambientLight );
 
-        this.buildBox()
-        
+        this.buildBox();
+
+        this.buildCircle();
+        this.buildCilinder();
+        this.buildPolyhedron();
+
+        this.app.scene.add(this.circleMesh)
+        this.app.scene.add(this.cilinderMesh)
+        this.app.scene.add(this.polyhedronMesh)
+
         // Create a Plane Mesh with basic material
         
         let plane = new THREE.PlaneGeometry( 10, 10 );
