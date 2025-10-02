@@ -1,11 +1,11 @@
 # SGI 2025/2026 - PW1
 
-## Group: T0xG0y
-
+## Group T01G06
 | Name             | Number    | E-Mail             |
 | ---------------- | --------- | ------------------ |
-| John Doe         | 202201010 | ...                |
-| Jane Doe         | 202201011 | ...                |
+| Pedro Santos     | 202205900 | up202205900@up.pt  |
+| Rodrigo de Sousa | 202205751 | up202205751@up.pt  |
+| Rui Borges       | 202207475 | up202207475@up.pt  |
 
 ----
 ## Project information
