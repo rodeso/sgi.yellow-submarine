@@ -20,14 +20,14 @@ class MyContents  {
         // box related attributes
         this.boxMesh = null
         this.boxMeshSize = 1.0
-    this.boxEnabled = false
+        this.boxEnabled = false
         this.lastBoxEnabled = null
         this.boxDisplacement = new THREE.Vector3(0,2,0)
 
         // plane related attributes
-        this.diffusePlaneColor = "#00ffff"
-        this.specularPlaneColor = "#777777"
-        this.planeShininess = 30
+        this.diffusePlaneColor = "#808080"
+        this.specularPlaneColor = "#808080"
+        this.planeShininess = 100
         this.planeMaterial = new THREE.MeshPhongMaterial({ color: this.diffusePlaneColor, 
             specular: this.specularPlaneColor, emissive: "#000000", shininess: this.planeShininess })
     }
@@ -88,18 +88,51 @@ class MyContents  {
         }
 
         // add a point light on top of the model
+        /*
         const pointLight = new THREE.PointLight( 0xffffff, 500, 0 );
-        pointLight.position.set( 0, 20, 0 );
+        pointLight.position.set( 0, -20, 0 );
         this.app.scene.add( pointLight );
+        
 
         // add a point light helper for the previous point light
         const sphereSize = 0.5;
         const pointLightHelper = new THREE.PointLightHelper( pointLight, sphereSize );
         this.app.scene.add( pointLightHelper );
+        */
 
         // add an ambient light
-        const ambientLight = new THREE.AmbientLight( 0x555555 );
+        const ambientLight = new THREE.AmbientLight( 0x444444 );
         this.app.scene.add( ambientLight );
+
+
+        // add a directional light
+        const dirLight = new THREE.DirectionalLight( 0xffffff, 1 );
+        dirLight.position.set( 5, 10, 2 );
+        dirLight.target.position.set(1,0,1);
+        dirLight.intensity = 15;
+        //this.app.scene.add( dirLight );
+
+        // add a directional light helper for the previous directional light
+        const dirLightHelper = new THREE.DirectionalLightHelper( dirLight, 1 );
+        //this.app.scene.add( dirLightHelper );
+
+    // add a spot light (exposed as this.spotLight so GUI can control it)
+    this.spotLight = new THREE.SpotLight( 0xffffff );
+    this.spotLight.intensity = 15;
+    this.spotLight.distance = 14;
+    this.spotLight.angle = Math.PI / 9;
+    this.spotLight.penumbra = 0;
+    this.spotLight.decay = 0;
+    this.spotLight.position.set(5,10,2);
+    this.spotLight.target.position.set(1,0,1);
+    // ensure target is part of scene so moving it has effect
+    this.app.scene.add( this.spotLight.target );
+    this.app.scene.add( this.spotLight );
+
+    // helper to visualize spotlight cone
+    this.spotLightHelper = new THREE.SpotLightHelper( this.spotLight );
+    this.app.scene.add( this.spotLightHelper );
+    
 
     // Create four walls around the floor (simple planes)
     const wallMaterial = new THREE.MeshPhongMaterial({ color: 0xcccccc, side: THREE.DoubleSide });
@@ -142,36 +175,52 @@ class MyContents  {
     const chairDistX = 4/2 + 0.6; // table half-width + larger gap for bigger chairs
     const chairDistZ = 2.2/2 + 0.6; // table half-depth + larger gap for bigger chairs
 
-    // Create chairs and rotate them to face the table center (0,0,0)
+    // Create chairs and rotate them to face the table, clockwise from -x (front)
     const chairs = [];
+
     const chairFront = new MyChair(chairOpts);
-    chairFront.position.set(0, 0, chairDistZ);
+    chairFront.position.set(-chairDistX/1.2, 0, 0);
     chairs.push(chairFront);
+    chairFront.rotation.y = Math.PI/2;
+    this.app.scene.add(chairFront);
+
+    const chairRightFront = new MyChair(chairOpts);
+    chairRightFront.position.set(-chairDistX/3, 0, -chairDistZ/1.2);
+    chairs.push(chairRightFront);
+    chairRightFront.rotation.y = 0;
+    this.app.scene.add(chairRightFront);
+
+    const chairRightBack = new MyChair(chairOpts);
+    chairRightBack.position.set(chairDistX/3, 0, -chairDistZ/1.2);
+    chairs.push(chairRightBack);
+    chairRightBack.rotation.y = 0;
+    this.app.scene.add(chairRightBack);
 
     const chairBack = new MyChair(chairOpts);
-    chairBack.position.set(0, 0, -chairDistZ);
+    chairBack.position.set(chairDistX/1.2, 0, 0);
     chairs.push(chairBack);
+    chairBack.rotation.y = -Math.PI/2;
+    this.app.scene.add(chairBack);
 
-    const chairRight = new MyChair(chairOpts);
-    chairRight.position.set(chairDistX, 0, 0);
-    chairs.push(chairRight);
+    const chairLeftBack = new MyChair(chairOpts);
+    chairLeftBack.position.set(chairDistX/3, 0, chairDistZ/1.2);
+    chairs.push(chairLeftBack);
+    chairLeftBack.rotation.y = Math.PI;
+    this.app.scene.add(chairLeftBack);
 
-    const chairLeft = new MyChair(chairOpts);
-    chairLeft.position.set(-chairDistX, 0, 0);
-    chairs.push(chairLeft);
+    const chairLeftFront = new MyChair(chairOpts);
+    chairLeftFront.position.set(-chairDistX/3, 0, chairDistZ/1.2);
+    chairs.push(chairLeftFront);
+    chairLeftFront.rotation.y = Math.PI;
+    this.app.scene.add(chairLeftFront);
 
-    chairs.forEach(ch => {
-        // compute yaw so the chair's forward (+Z) points toward the table center
-        const tx = -ch.position.x;
-        const tz = -ch.position.z;
-        ch.rotation.y = Math.atan2(tx, tz);
-        this.app.scene.add(ch);
-    });
+
 
     // Decorative compound object on the table: a small lamp implemented in MyLamp
     const lamp = new MyLamp({ baseRadius: 0.1, baseHeight: 0.35, stemHeight: 0.2, shadeRadius: 0.14 });
     lamp.position.set(0.5, 1.0 + 0.15/2, 0);
     this.app.scene.add(lamp);
+
 
     // Additional decorative object: a bottle (cylinder + cone) on the table
     const bottle = new THREE.Object3D();
@@ -266,7 +315,6 @@ class MyContents  {
             this.boxMesh.position.y = this.boxDisplacement.y
             this.boxMesh.position.z = this.boxDisplacement.z
         }
-        
     }
 
 }
