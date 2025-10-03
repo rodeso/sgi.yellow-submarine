@@ -1,0 +1,48 @@
+import * as THREE from 'three';
+
+/**
+ * MyLamp: a small table lamp implemented as a compound Object3D
+ */
+class MyLamp extends THREE.Object3D {
+    /**
+     * @param {object} options: baseRadius, baseHeight, stemRadius, stemHeight, shadeRadius, color
+     */
+    constructor(options = {}) {
+        super();
+        this.type = 'Group';
+    const baseRadius = options.baseRadius || 0.10;
+    const baseHeight = options.baseHeight || 0.35; // base taller than stem
+    const stemRadius = options.stemRadius || 0.03;
+    const stemHeight = options.stemHeight || 0.2;
+    const shadeRadius = options.shadeRadius || 0.14;
+        const baseColor = options.baseColor || 0x222222;
+        const shadeColor = options.shadeColor || 0xffdd88;
+
+        // Base
+        const baseGeom = new THREE.CylinderGeometry(baseRadius, baseRadius, baseHeight, 16);
+        const baseMat = new THREE.MeshPhongMaterial({ color: baseColor });
+        const baseMesh = new THREE.Mesh(baseGeom, baseMat);
+        baseMesh.position.y = baseHeight / 2;
+        this.add(baseMesh);
+
+        // Stem
+        const stemGeom = new THREE.CylinderGeometry(stemRadius, stemRadius, stemHeight, 12);
+        const stemMat = baseMat;
+        const stemMesh = new THREE.Mesh(stemGeom, stemMat);
+    // position stem so its bottom sits exactly on the top of the base
+    stemMesh.position.y = baseHeight + (stemHeight / 2);
+        this.add(stemMesh);
+
+        // Shade (sphere)
+        const shadeGeom = new THREE.SphereGeometry(shadeRadius, 16, 12);
+        const shadeMat = new THREE.MeshPhongMaterial({ color: shadeColor, emissive: 0x442200 });
+        const shadeMesh = new THREE.Mesh(shadeGeom, shadeMat);
+    // position shade so its bottom touches top of stem (small overlap to avoid z-fighting)
+    shadeMesh.position.y = baseHeight + stemHeight + shadeRadius - 0.005;
+        this.add(shadeMesh);
+    }
+}
+
+MyLamp.prototype.isGroup = true;
+
+export { MyLamp };

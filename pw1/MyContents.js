@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { MyAxis } from './MyAxis.js';
+import { MyTable } from './MyTable.js';
+import { MyLamp } from './MyLamp.js';
+import { MyChair } from './MyChair.js';
 
 /**
  *  This class contains the contents of out application
@@ -17,7 +20,7 @@ class MyContents  {
         // box related attributes
         this.boxMesh = null
         this.boxMeshSize = 1.0
-        this.boxEnabled = true
+    this.boxEnabled = false
         this.lastBoxEnabled = null
         this.boxDisplacement = new THREE.Vector3(0,2,0)
 
@@ -98,15 +101,91 @@ class MyContents  {
         const ambientLight = new THREE.AmbientLight( 0x555555 );
         this.app.scene.add( ambientLight );
 
-        this.buildBox();
+    // Create four walls around the floor (simple planes)
+    const wallMaterial = new THREE.MeshPhongMaterial({ color: 0xcccccc, side: THREE.DoubleSide });
+    const wallHeight = 4;
+    const roomSize = 10;
 
-        this.buildCircle();
-        this.buildCilinder();
-        this.buildPolyhedron();
+    // back wall (positive z)
+    const backWallGeom = new THREE.PlaneGeometry(roomSize, wallHeight);
+    const backWall = new THREE.Mesh(backWallGeom, wallMaterial);
+    backWall.position.set(0, wallHeight/2 - 0.5, roomSize/2);
+    // faces inward
+    this.app.scene.add(backWall);
 
-        this.app.scene.add(this.circleMesh)
-        this.app.scene.add(this.cilinderMesh)
-        this.app.scene.add(this.polyhedronMesh)
+    // front wall (negative z)
+    const frontWall = new THREE.Mesh(backWallGeom, wallMaterial);
+    frontWall.position.set(0, wallHeight/2 - 0.5, -roomSize/2);
+    frontWall.rotation.y = Math.PI;
+    this.app.scene.add(frontWall);
+
+    // right wall (positive x)
+    const sideWallGeom = new THREE.PlaneGeometry(roomSize, wallHeight);
+    const rightWall = new THREE.Mesh(sideWallGeom, wallMaterial);
+    rightWall.position.set(roomSize/2, wallHeight/2 - 0.5, 0);
+    rightWall.rotation.y = -Math.PI / 2;
+    this.app.scene.add(rightWall);
+
+    // left wall (negative x)
+    const leftWall = new THREE.Mesh(sideWallGeom, wallMaterial);
+    leftWall.position.set(-roomSize/2, wallHeight/2 - 0.5, 0);
+    leftWall.rotation.y = Math.PI / 2;
+    this.app.scene.add(leftWall);
+
+    // Create and add a table (compound object centered on the scene)
+    const table = new MyTable({ width: 4, depth: 2.2, legHeight: 1.0, color: 0x8B5A2B });
+    table.position.set(0, 0, 0);
+    this.app.scene.add(table);
+
+    // Add four chairs around the table
+    const chairOpts = { width: 0.8, depth: 0.8, seatHeight: 0.55, seatThickness: 0.08, backrestHeight: 0.7 };
+    const chairDistX = 4/2 + 0.6; // table half-width + larger gap for bigger chairs
+    const chairDistZ = 2.2/2 + 0.6; // table half-depth + larger gap for bigger chairs
+
+    // Create chairs and rotate them to face the table center (0,0,0)
+    const chairs = [];
+    const chairFront = new MyChair(chairOpts);
+    chairFront.position.set(0, 0, chairDistZ);
+    chairs.push(chairFront);
+
+    const chairBack = new MyChair(chairOpts);
+    chairBack.position.set(0, 0, -chairDistZ);
+    chairs.push(chairBack);
+
+    const chairRight = new MyChair(chairOpts);
+    chairRight.position.set(chairDistX, 0, 0);
+    chairs.push(chairRight);
+
+    const chairLeft = new MyChair(chairOpts);
+    chairLeft.position.set(-chairDistX, 0, 0);
+    chairs.push(chairLeft);
+
+    chairs.forEach(ch => {
+        // compute yaw so the chair's forward (+Z) points toward the table center
+        const tx = -ch.position.x;
+        const tz = -ch.position.z;
+        ch.rotation.y = Math.atan2(tx, tz);
+        this.app.scene.add(ch);
+    });
+
+    // Decorative compound object on the table: a small lamp implemented in MyLamp
+    const lamp = new MyLamp({ baseRadius: 0.1, baseHeight: 0.35, stemHeight: 0.2, shadeRadius: 0.14 });
+    lamp.position.set(0.5, 1.0 + 0.15/2, 0);
+    this.app.scene.add(lamp);
+
+    // Additional decorative object: a bottle (cylinder + cone) on the table
+    const bottle = new THREE.Object3D();
+    const bottleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.6, 16), new THREE.MeshPhongMaterial({ color: 0x3366ff }));
+    bottleBody.position.y = 1.0 + 0.6/2;
+    bottle.add(bottleBody);
+    const bottleTop = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.15, 12), new THREE.MeshPhongMaterial({ color: 0x223344 }));
+    bottleTop.position.y = 1.0 + 0.6 + 0.075;
+    bottle.add(bottleTop);
+    bottle.position.x = -0.8;
+    bottle.position.z = 0.3;
+    // bottle constructed but not added to the scene by default
+
+    // box building disabled by default; buildBox() can be triggered from GUI
 
         // Create a Plane Mesh with basic material
         
@@ -181,10 +260,12 @@ class MyContents  {
         // check if box mesh needs to be updated
         this.updateBoxIfRequired()
 
-        // sets the box mesh position based on the displacement vector
-        this.boxMesh.position.x = this.boxDisplacement.x
-        this.boxMesh.position.y = this.boxDisplacement.y
-        this.boxMesh.position.z = this.boxDisplacement.z
+        // sets the box mesh position based on the displacement vector (only when built)
+        if (this.boxMesh) {
+            this.boxMesh.position.x = this.boxDisplacement.x
+            this.boxMesh.position.y = this.boxDisplacement.y
+            this.boxMesh.position.z = this.boxDisplacement.z
+        }
         
     }
 
