@@ -26,7 +26,7 @@ class MyContents  {
 
         // plane related attributes
         this.diffusePlaneColor = "#808080"
-        this.specularPlaneColor = "#808080"
+        this.specularPlaneColor = "#000000"
         this.planeShininess = 100
         this.planeMaterial = new THREE.MeshPhongMaterial({ color: this.diffusePlaneColor, 
             specular: this.specularPlaneColor, emissive: "#000000", shininess: this.planeShininess })
