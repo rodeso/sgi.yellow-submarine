@@ -24,12 +24,25 @@ class MyContents  {
         this.lastBoxEnabled = null
         this.boxDisplacement = new THREE.Vector3(0,2,0)
 
+        const textureLoader = new THREE.TextureLoader();
+        this.floorTexture = textureLoader.load('./textures/floor.png');
+        this.floorTextureMirrored = textureLoader.load('./textures/floor.png');
+        
+        // Set wrap mode to repeat in both directions
+        this.floorTexture.wrapS = THREE.RepeatWrapping;
+        this.floorTexture.wrapT = THREE.RepeatWrapping;
+        this.floorTextureMirrored.wrapS = THREE.MirroredRepeatWrapping;
+        this.floorTextureMirrored.wrapT = THREE.MirroredRepeatWrapping;
+
+        this.floorTexture.repeat.set(4, 4);
+        this.floorTextureMirrored.repeat.set(4, 4);
+
         // plane related attributes
-        this.diffusePlaneColor = "#808080"
+        this.diffusePlaneColor = "#808080"  // Changed to pure red
         this.specularPlaneColor = "#000000"
         this.planeShininess = 100
         this.planeMaterial = new THREE.MeshPhongMaterial({ color: this.diffusePlaneColor, 
-            specular: this.specularPlaneColor, emissive: "#000000", shininess: this.planeShininess })
+            specular: this.specularPlaneColor, emissive: "#000000", shininess: this.planeShininess, map: this.floorTexture })
     }
 
     /**
@@ -136,12 +149,13 @@ class MyContents  {
 
     // Create four walls around the floor (simple planes)
     const wallMaterial = new THREE.MeshPhongMaterial({ color: 0xcccccc, side: THREE.DoubleSide });
+    const wallMaterialFloor = new THREE.MeshPhongMaterial({ color: 0xcccccc, side: THREE.DoubleSide, map: this.floorTextureMirrored });
     const wallHeight = 4;
     const roomSize = 10;
 
     // back wall (positive z)
     const backWallGeom = new THREE.PlaneGeometry(roomSize, wallHeight);
-    const backWall = new THREE.Mesh(backWallGeom, wallMaterial);
+    const backWall = new THREE.Mesh(backWallGeom, wallMaterialFloor);
     backWall.position.set(0, wallHeight/2 - 0.5, roomSize/2);
     // faces inward
     this.app.scene.add(backWall);
