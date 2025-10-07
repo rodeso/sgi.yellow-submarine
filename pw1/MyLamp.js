@@ -15,7 +15,7 @@ class MyLamp extends THREE.Object3D {
         const stemRadius = options.stemRadius || 0.03;
         const stemHeight = options.stemHeight || 0.2;
         const shadeRadius = options.shadeRadius || 0.2;
-        const baseColor = options.baseColor || 0x222222;
+        const baseColor = options.baseColor || 0x000022;
         const shadeColor = options.shadeColor || 0xffdd88;
 
         // Base

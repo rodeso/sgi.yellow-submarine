@@ -54,50 +54,6 @@ class MyContents  {
         this.planeMaterial = new THREE.MeshPhongMaterial({ color: this.diffusePlaneColor, 
             specular: this.specularPlaneColor, emissive: "#000000", shininess: this.planeShininess, map: this.floorTexture })
     }
-
-    /**
-     * builds the box mesh with material assigned
-     */
-    buildBox() {    
-        let boxMaterial = new THREE.MeshPhongMaterial({ color: "#ffff77", 
-        specular: "#000000", emissive: "#000000", shininess: 90 })
-
-        // Create a Cube Mesh with basic material
-        let box = new THREE.BoxGeometry(  this.boxMeshSize,  this.boxMeshSize,  this.boxMeshSize );
-        this.boxMesh = new THREE.Mesh( box, boxMaterial );
-        this.boxMesh.position.y = this.boxDisplacement.y;
-        this.boxMesh.rotateX(Math.PI / 6);
-        this.boxMesh.rotateX(Math.PI / 6);
-        this.boxMesh.scale.set(3,2,1);
-    }
-
-    buildCircle() {
-        let circleMaterial = new THREE.MeshBasicMaterial( { color: 0xff0000 } );
-        let circleGeometry = new THREE.CircleGeometry( 1, 32 );
-        this.circleMesh = new THREE.Mesh( circleGeometry, circleMaterial );
-        this.circleMesh.rotateX(-Math.PI / 3);
-        this.circleMesh.rotateY(Math.PI / 4);
-        this.circleMesh.position.set(-5,1,-2);
-        this.circleMesh.scale.set(5,4,3);
-    }
-
-    buildCilinder() {
-        let cilinderMaterial = new THREE.MeshBasicMaterial( { color: 0xff8000 } );
-        let cilinderGeometry = new THREE.CylinderGeometry( 1, 1, 2, 32 );
-        this.cilinderMesh = new THREE.Mesh( cilinderGeometry, cilinderMaterial );
-        this.cilinderMesh.rotateX(Math.PI / 2);
-        this.cilinderMesh.position.set(5,1,-2);
-        this.cilinderMesh.scale.set(1,2,1);
-    }
-
-    buildPolyhedron() {
-        let polyhedronMaterial = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
-        let polyhedronGeometry = new THREE.IcosahedronGeometry( 1, 0 );
-        this.polyhedronMesh = new THREE.Mesh( polyhedronGeometry, polyhedronMaterial );
-        this.polyhedronMesh.position.set(-4, 1, 4);
-        this.polyhedronMesh.scale.set(1, 1, 2);
-    }
-
     /**
      * initializes the contents
      */
@@ -158,7 +114,7 @@ class MyContents  {
     
 
     // Create four walls around the floor (simple planes)
-    const wallMaterial = new THREE.MeshPhongMaterial({ color: 0xcccccc, side: THREE.DoubleSide });
+    const wallMaterial = new THREE.MeshPhongMaterial({ color: 0xbdab98, side: THREE.DoubleSide });
     const wallMaterialFloor = new THREE.MeshPhongMaterial({ color: 0xcccccc, side: THREE.DoubleSide, map: this.floorTextureMirrored });
     const windowMaterial = new THREE.MeshPhongMaterial({ color: 0xaaaaaa, side: THREE.DoubleSide, map: this.windowTexture });
     const wallHeight = 4;

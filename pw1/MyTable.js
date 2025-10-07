@@ -19,9 +19,24 @@ class MyTable extends THREE.Object3D {
         const legHeight = (options.legHeight || 1) - thickness/2;
         const color = options.color || 0x8B5A2B; // brown
 
+        // Load wood texture
+        const textureLoader = new THREE.TextureLoader();
+        const woodTexture = textureLoader.load('./textures/wood.png');
+        
+        // Configure wood texture (optional - adjust as needed)
+        woodTexture.wrapS = THREE.RepeatWrapping;
+        woodTexture.wrapT = THREE.RepeatWrapping;
+        // You can adjust these repeat values to make the wood grain look right
+        woodTexture.repeat.set(6, 4); // repeat 6x horizontally, 4x vertically
+
         // Table top
         const topGeom = new THREE.BoxGeometry(width, thickness, depth);
-        const topMat = new THREE.MeshPhongMaterial({ color: color, specular: 0x222222, shininess: 30 });
+        const topMat = new THREE.MeshPhongMaterial({ 
+            color: color, 
+            specular: 0x222222, 
+            shininess: 30,
+            map: woodTexture  // Add the wood texture
+        });
         const topMesh = new THREE.Mesh(topGeom, topMat);
         // position top so its top surface is at y = legHeight + thickness
         topMesh.position.y = legHeight + thickness/2;
