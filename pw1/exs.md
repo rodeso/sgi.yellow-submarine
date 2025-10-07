@@ -52,10 +52,42 @@
 
 ![Screenshot 4](4.2.png) 
 
+![Screenshot 4](4.3.png) 
+
+![Screenshot 4](4.4.png) 
+
 ## PW1-D
 
-    Since a directional light with the same intensity is pointing in the same direction as the spotlight, increasing the penumbra makes it harder to notice the spotlight’s effect—some areas look the same whether the spotlight is enabled or not. This effect disappears when the directional light is turned off, as the spotlight’s contribution becomes clearly visible.
+    On Moodle, discuss the following questions and submit this section’s screenshots (4.5, 4.6):
+    
+    Were there any unexpected behaviors with any of the requested changes?
+    
+    Did the light helper behave as expected?
 
 ----
 
+
+    Since a directional light with the same intensity is pointing in the same direction as the spotlight, increasing the penumbra makes it harder to notice the spotlight’s effect—some areas look the same whether the spotlight is enabled or not. This effect disappears when the directional light is turned off, as the spotlight’s contribution becomes clearly visible.
+
     The helper behaved as expected.
+
+![Screenshot 4](4.5.png) 
+
+![Screenshot 4](4.6.png) 
+
+
+## PW1-E
+
+    Moodle Task - PW1-E
+
+    On Moodle, discuss the following questions and submit this section’s screenshots (5.1, 5.2):
+
+    Were you able to see changes in real time of the wrap mode? What was necessary for those changes to happen?
+
+----
+    We were able to see changes in real time and we used a if else statement in the MyGuiInterface.js file to achieve these results.
+
+
+![Screenshot 4](5.1.png) 
+
+![Screenshot 4](5.2.png) 

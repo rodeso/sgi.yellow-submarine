@@ -3,6 +3,7 @@ import { MyAxis } from './MyAxis.js';
 import { MyTable } from './MyTable.js';
 import { MyLamp } from './MyLamp.js';
 import { MyChair } from './MyChair.js';
+import { MyPictureFrame } from './MyPictureFrame.js';
 
 /**
  *  This class contains the contents of out application
@@ -27,15 +28,24 @@ class MyContents  {
         const textureLoader = new THREE.TextureLoader();
         this.floorTexture = textureLoader.load('./textures/floor.png');
         this.floorTextureMirrored = textureLoader.load('./textures/floor.png');
+        this.windowTexture = textureLoader.load('./textures/window.jpg');
         
         // Set wrap mode to repeat in both directions
         this.floorTexture.wrapS = THREE.RepeatWrapping;
         this.floorTexture.wrapT = THREE.RepeatWrapping;
         this.floorTextureMirrored.wrapS = THREE.MirroredRepeatWrapping;
         this.floorTextureMirrored.wrapT = THREE.MirroredRepeatWrapping;
+        this.windowTexture.wrapS = THREE.ClampToEdgeWrapping;
+        this.windowTexture.wrapT = THREE.ClampToEdgeWrapping;
 
         this.floorTexture.repeat.set(4, 4);
         this.floorTextureMirrored.repeat.set(4, 4);
+        this.windowTexture.repeat.set(5, 2);
+
+        this.windowTexture.rotation = Math.PI;
+        this.windowTexture.center.set(0.5, 0.5);
+
+        this.activeTextureWrapping = 'Clamp to Edge';
 
         // plane related attributes
         this.diffusePlaneColor = "#808080"  // Changed to pure red
@@ -132,8 +142,8 @@ class MyContents  {
     // add a spot light (exposed as this.spotLight so GUI can control it)
     this.spotLight = new THREE.SpotLight( 0xffffff );
     this.spotLight.intensity = 15;
-    this.spotLight.distance = 14;
-    this.spotLight.angle = Math.PI / 9;
+    this.spotLight.distance = 20;
+    this.spotLight.angle = Math.PI / 4;
     this.spotLight.penumbra = 0;
     this.spotLight.decay = 0;
     this.spotLight.position.set(5,10,2);
@@ -150,6 +160,7 @@ class MyContents  {
     // Create four walls around the floor (simple planes)
     const wallMaterial = new THREE.MeshPhongMaterial({ color: 0xcccccc, side: THREE.DoubleSide });
     const wallMaterialFloor = new THREE.MeshPhongMaterial({ color: 0xcccccc, side: THREE.DoubleSide, map: this.floorTextureMirrored });
+    const windowMaterial = new THREE.MeshPhongMaterial({ color: 0xaaaaaa, side: THREE.DoubleSide, map: this.windowTexture });
     const wallHeight = 4;
     const roomSize = 10;
 
@@ -174,10 +185,26 @@ class MyContents  {
     this.app.scene.add(rightWall);
 
     // left wall (negative x)
-    const leftWall = new THREE.Mesh(sideWallGeom, wallMaterial);
+    const leftWall = new THREE.Mesh(sideWallGeom, windowMaterial);
     leftWall.position.set(-roomSize/2, wallHeight/2 - 0.5, 0);
     leftWall.rotation.y = Math.PI / 2;
     this.app.scene.add(leftWall);
+
+    // Add picture frames on the walls (implemented in MyPictureFrame)
+    const picture1 = new MyPictureFrame({ width: 1.5, height: 1.5, frameWidth: 0.1, color: 0x663300, texturePath: 'https://avatars.githubusercontent.com/u/145766625?v=4' });
+    picture1.position.set(0, wallHeight/2, -roomSize/2+0.01); 
+    picture1.rotation.y = 0;
+    this.app.scene.add(picture1);
+
+    const picture2 = new MyPictureFrame({ width: 1.5, height: 1.5, frameWidth: 0.1, color: 0x663300, texturePath: 'https://avatars.githubusercontent.com/u/146010699?v=4' });
+    picture2.position.set(-roomSize/4, wallHeight/2, -roomSize/2+0.01); 
+    picture2.rotation.y = 0;
+    this.app.scene.add(picture2);
+
+    const picture3 = new MyPictureFrame({ width: 1.5, height: 1.5, frameWidth: 0.1, color: 0x663300, texturePath: 'https://avatars.githubusercontent.com/u/40779553?v=4' });
+    picture3.position.set(roomSize/4, wallHeight/2, -roomSize/2+0.01); 
+    picture3.rotation.y = 0;
+    this.app.scene.add(picture3);
 
     // Create and add a table (compound object centered on the scene)
     const table = new MyTable({ width: 4, depth: 2.2, legHeight: 1.0, color: 0x8B5A2B });
@@ -231,7 +258,7 @@ class MyContents  {
 
 
     // Decorative compound object on the table: a small lamp implemented in MyLamp
-    const lamp = new MyLamp({ baseRadius: 0.1, baseHeight: 0.35, stemHeight: 0.2, shadeRadius: 0.14 });
+    const lamp = new MyLamp({ baseRadius: 0.1, baseHeight: 0.35, stemHeight: 0.2, shadeRadius: 0.2 });
     lamp.position.set(0.5, 1.0 + 0.15/2, 0);
     this.app.scene.add(lamp);
 

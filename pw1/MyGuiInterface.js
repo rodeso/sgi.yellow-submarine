@@ -88,6 +88,20 @@ class MyGuiInterface  {
         spotLightFolder.add(this.contents.spotLight.target.position, 'z', -20, 20).name('target z').onChange(()=>{ this.contents.spotLightHelper.update(); });
         spotLightFolder.open()
 
+        const textureFolder = this.datgui.addFolder('Textures')
+        textureFolder.add(this.contents, 'activeTextureWrapping', [ 'Clamp to Edge', 'Repeat'] ).name("active texture wrapping").onChange((value) => {
+            // Change the wrapping mode of the window texture
+            if (value === 'Clamp to Edge') {
+                this.contents.windowTexture.wrapS = THREE.ClampToEdgeWrapping;
+                this.contents.windowTexture.wrapT = THREE.ClampToEdgeWrapping;
+            } else if (value === 'Repeat') {
+                this.contents.windowTexture.wrapS = THREE.RepeatWrapping;
+                this.contents.windowTexture.wrapT = THREE.RepeatWrapping;
+            }
+            // Update the texture to reflect the wrapping change
+            this.contents.windowTexture.needsUpdate = true;
+        });
+
     }
 }
 
