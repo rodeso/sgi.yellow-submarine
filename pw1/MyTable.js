@@ -44,7 +44,7 @@ class MyTable extends THREE.Object3D {
 
         // Legs: four cylinders located near the corners under the top
         const legGeom = new THREE.CylinderGeometry(legRadius, legRadius, legHeight, 16);
-        const legMat = new THREE.MeshPhongMaterial({ color: 0x333333, specular: 0x111111, shininess: 10 });
+        const legMat = new THREE.MeshPhongMaterial({ color: 0x333333, specular: 0xFFFFFF, shininess: 200 });
 
         const xOffset = (width/2) - legRadius - 0.05;
         const zOffset = (depth/2) - legRadius - 0.05;
