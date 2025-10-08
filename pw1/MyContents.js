@@ -8,6 +8,7 @@ import { MyFloorLamp } from './MyFloorLamp.js';
 import { MyTv } from './MyTv.js';
 import { MyWindow } from './MyWindow.js';
 import { MyDoor } from './MyDoor.js';
+import { MyFlowerPot } from './MyFlowerPot.js';
 
 /**
  *  This class contains the contents of out application
@@ -346,6 +347,17 @@ class MyContents  {
     const lamp = new MyLamp({ baseRadius: 0.1, baseHeight: 0.35, stemHeight: 0.2, shadeRadius: 0.2 });
     lamp.position.set(0.5, 1.0 + 0.15/2, 0);
     this.app.scene.add(lamp);
+
+    // Add flower pot on the table (opposite side from lamp)
+    const flowerPot = new MyFlowerPot({ 
+        potRadius: 0.15, 
+        potHeight: 0.25,
+        potColor: 0xA0522D,
+        flowerColor: 0xFF1493,
+        stemColor: 0x228B22
+    });
+    flowerPot.position.set(-0.5, 1.0 + 0.15/2, 0);
+    this.app.scene.add(flowerPot);
 
     // Add a point light to the table lamp 
     this.tableLampLight = new THREE.PointLight(0xffffdd, 5.0, 8); // Much stronger warm white light
