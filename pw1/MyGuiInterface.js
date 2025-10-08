@@ -101,6 +101,16 @@ class MyGuiInterface  {
             // Update the texture to reflect the wrapping change
             this.contents.windowTexture.needsUpdate = true;
         });
+        
+        // Window texture repeat controls
+        textureFolder.add(this.contents.windowTexture.repeat, 'x', 0.1, 10).name('repeat X').onChange(()=>{ this.contents.windowTexture.needsUpdate = true; });
+        textureFolder.add(this.contents.windowTexture.repeat, 'y', 0.1, 10).name('repeat Y').onChange(()=>{ this.contents.windowTexture.needsUpdate = true; });
+        
+        // Window texture offset controls
+        textureFolder.add(this.contents.windowTexture.offset, 'x', -1, 1).name('offset X').onChange(()=>{ this.contents.windowTexture.needsUpdate = true; });
+        textureFolder.add(this.contents.windowTexture.offset, 'y', -1, 1).name('offset Y').onChange(()=>{ this.contents.windowTexture.needsUpdate = true; });
+        
+        textureFolder.open();
 
     }
 }

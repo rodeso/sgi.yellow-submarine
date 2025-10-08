@@ -4,6 +4,7 @@ import { MyTable } from './MyTable.js';
 import { MyLamp } from './MyLamp.js';
 import { MyChair } from './MyChair.js';
 import { MyPictureFrame } from './MyPictureFrame.js';
+import { MyFloorLamp } from './MyFloorLamp.js';
 
 /**
  *  This class contains the contents of out application
@@ -38,8 +39,8 @@ class MyContents  {
         this.windowTexture.wrapS = THREE.ClampToEdgeWrapping;
         this.windowTexture.wrapT = THREE.ClampToEdgeWrapping;
 
-        this.floorTexture.repeat.set(4, 4);
-        this.floorTextureMirrored.repeat.set(4, 4);
+        this.floorTexture.repeat.set(8, 8);
+        this.floorTextureMirrored.repeat.set(8, 8);
         this.windowTexture.repeat.set(5, 2);
 
         this.windowTexture.rotation = Math.PI;
@@ -217,6 +218,15 @@ class MyContents  {
     const lamp = new MyLamp({ baseRadius: 0.1, baseHeight: 0.35, stemHeight: 0.2, shadeRadius: 0.2 });
     lamp.position.set(0.5, 1.0 + 0.15/2, 0);
     this.app.scene.add(lamp);
+
+    // Add a tall floor lamp in the corner
+    const floorLamp = new MyFloorLamp({ 
+        lowerPoleHeight: 2.0, 
+        upperPoleLength: 1.0 
+    });
+    floorLamp.position.set(roomSize/2 - 0.5, 0, -roomSize/2 + 0.5); // Front-right corner
+    floorLamp.rotation.y = Math.PI * 1.3; // Rotate towards the front (90 degrees)
+    this.app.scene.add(floorLamp);
 
 
     // Additional decorative object: a bottle (cylinder + cone) on the table
