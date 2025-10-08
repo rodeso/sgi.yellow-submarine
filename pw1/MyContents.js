@@ -62,7 +62,7 @@ class MyContents  {
 
         // plane related attributes
         this.diffusePlaneColor = "#808080"  // Changed to pure red
-        this.specularPlaneColor = "#000000"
+        this.specularPlaneColor = "#442211"  // Warm brown for wooden floor specular highlights
         this.planeShininess = 100
         this.wallMaterial = new THREE.MeshPhongMaterial({ color: this.diffusePlaneColor, 
             specular: this.specularPlaneColor, emissive: "#000000", shininess: this.planeShininess, map: this.floorTexture })
