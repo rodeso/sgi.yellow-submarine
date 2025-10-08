@@ -35,7 +35,13 @@ class MyLamp extends THREE.Object3D {
 
         // Shade (sphere)
         const shadeGeom = new THREE.CylinderGeometry(shadeRadius, shadeRadius, shadeRadius * 1.2, 16);
-        const shadeMat = new THREE.MeshPhongMaterial({ color: shadeColor, emissive: 0x442200 });
+        const shadeMat = new THREE.MeshPhongMaterial({ 
+            color: shadeColor,
+            shininess: 100,
+            transparent: true,
+            opacity: 0.95,  // Almost opaque but allows light to shine through
+            side: THREE.DoubleSide
+        });
         const shadeMesh = new THREE.Mesh(shadeGeom, shadeMat);
         // position shade so its bottom touches top of stem (small overlap to avoid z-fighting)
         shadeMesh.position.y = baseHeight + stemHeight + shadeRadius - 0.15;

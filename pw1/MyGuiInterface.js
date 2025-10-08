@@ -88,6 +88,23 @@ class MyGuiInterface  {
         spotLightFolder.add(this.contents.spotLight.target.position, 'z', -20, 20).name('target z').onChange(()=>{ this.contents.spotLightHelper.update(); });
         spotLightFolder.open()
 
+        // Lamp Lights folder
+        const lampsFolder = this.datgui.addFolder('Lamps')
+        
+        // Table Lamp controls
+        lampsFolder.add(this.contents.tableLampLight, 'visible').name('Table Lamp On/Off').onChange((v)=>{ 
+            this.contents.tableLampLightHelper.visible = v; 
+        });
+        lampsFolder.add(this.contents.tableLampLight, 'intensity', 0, 10).name('Table Lamp Intensity');
+        
+        // Floor Lamp controls
+        lampsFolder.add(this.contents.floorLamp.spotlight, 'visible').name('Floor Lamp On/Off').onChange((v)=>{ 
+            this.contents.floorLamp.spotlightHelper.visible = v; 
+        });
+        lampsFolder.add(this.contents.floorLamp.spotlight, 'intensity', 0, 20).name('Floor Lamp Intensity');
+        
+        lampsFolder.open()
+
         const textureFolder = this.datgui.addFolder('Textures')
         textureFolder.add(this.contents, 'activeTextureWrapping', [ 'Clamp to Edge', 'Repeat'] ).name("active texture wrapping").onChange((value) => {
             // Change the wrapping mode of the window texture
