@@ -37,6 +37,7 @@ class MyContents  {
         this.landscapeTexture = textureLoader.load('./textures/landscape.png');
         this.doorTexture = textureLoader.load('./textures/door.png');
         this.chairTexture = textureLoader.load('./textures/chair.png');
+        this.wallBumpMap = textureLoader.load('./textures/interiorwall_bmap.png');
         
         // Set wrap mode to repeat in both directions
         this.floorTexture.wrapS = THREE.RepeatWrapping;
@@ -49,6 +50,10 @@ class MyContents  {
         this.floorTexture.repeat.set(8, 8);
         this.floorTextureMirrored.repeat.set(8, 8);
         this.windowTexture.repeat.set(1, 1);
+
+        this.wallBumpMap.wrapS = THREE.RepeatWrapping;
+        this.wallBumpMap.wrapT = THREE.RepeatWrapping;
+        this.wallBumpMap.repeat.set(2, 2);
 
         this.windowTexture.rotation = Math.PI;
         this.windowTexture.center.set(0.5, 0.5);
@@ -122,7 +127,24 @@ class MyContents  {
     
 
     // Create four walls around the floor (simple planes)
-    const wallMaterial = new THREE.MeshPhongMaterial({ color: 0xbdab98, side: THREE.DoubleSide });
+    // Helper function to create wall material with properly scaled bump map
+    const createWallMaterial = (width, height) => {
+        const bumpMap = this.wallBumpMap.clone();
+        bumpMap.needsUpdate = true;
+        bumpMap.wrapS = THREE.RepeatWrapping;
+        bumpMap.wrapT = THREE.RepeatWrapping;
+        // Scale texture based on actual dimensions to maintain consistent appearance
+        // Base scale: 1 repeat per 2 units (assuming wall panels are measured in meters)
+        bumpMap.repeat.set(width / 2, height / 2);
+        
+        return new THREE.MeshPhongMaterial({ 
+            color: 0xbdab98, 
+            side: THREE.DoubleSide,
+            bumpMap: bumpMap,
+            bumpScale: 2
+        });
+    };
+    
     const wallMaterialFloor = new THREE.MeshPhongMaterial({ color: 0xcccccc, side: THREE.DoubleSide, map: this.floorTextureMirrored });
     const wallHeight = 4;
     const roomSize = 10;
@@ -135,7 +157,8 @@ class MyContents  {
     this.app.scene.add(backWall);
 
     // front wall (negative z)
-    const frontWall = new THREE.Mesh(backWallGeom, wallMaterial);
+    const frontWallGeom = new THREE.PlaneGeometry(roomSize, wallHeight);
+    const frontWall = new THREE.Mesh(frontWallGeom, createWallMaterial(roomSize, wallHeight));
     frontWall.position.set(0, wallHeight/2 - 0.5, -roomSize/2);
     frontWall.rotation.y = Math.PI;
     this.app.scene.add(frontWall);
@@ -154,7 +177,7 @@ class MyContents  {
     const topPanelHeight = (wallHeight - 0.5) - windowTop; // 3.5 - 2.75 = 0.75
     if (topPanelHeight > 0) {
         const topPanelGeom = new THREE.PlaneGeometry(roomSize, topPanelHeight);
-        const topPanel = new THREE.Mesh(topPanelGeom, wallMaterial);
+        const topPanel = new THREE.Mesh(topPanelGeom, createWallMaterial(roomSize, topPanelHeight));
         const topPanelY = windowTop + topPanelHeight/2; // 2.75 + 0.375 = 3.125
         topPanel.position.set(roomSize/2, topPanelY, 0);
         topPanel.rotation.y = -Math.PI / 2;
@@ -165,7 +188,7 @@ class MyContents  {
     const bottomPanelHeight = windowBottom - (-0.5); // 1.25 - (-0.5) = 1.75
     if (bottomPanelHeight > 0) {
         const bottomPanelGeom = new THREE.PlaneGeometry(roomSize, bottomPanelHeight);
-        const bottomPanel = new THREE.Mesh(bottomPanelGeom, wallMaterial);
+        const bottomPanel = new THREE.Mesh(bottomPanelGeom, createWallMaterial(roomSize, bottomPanelHeight));
         const bottomPanelY = -0.5 + bottomPanelHeight/2; // -0.5 + 0.875 = 0.375
         bottomPanel.position.set(roomSize/2, bottomPanelY, 0);
         bottomPanel.rotation.y = -Math.PI / 2;
@@ -175,13 +198,13 @@ class MyContents  {
     // Panel to the left of window (along Z axis, negative side)
     const sidePanelWidth = (roomSize - windowWidth) / 2; // (10 - 2) / 2 = 4
     const leftSidePanelGeom = new THREE.PlaneGeometry(sidePanelWidth, windowHeight);
-    const leftSidePanel = new THREE.Mesh(leftSidePanelGeom, wallMaterial);
+    const leftSidePanel = new THREE.Mesh(leftSidePanelGeom, createWallMaterial(sidePanelWidth, windowHeight));
     leftSidePanel.position.set(roomSize/2, windowCenterY, -roomSize/2 + sidePanelWidth/2);
     leftSidePanel.rotation.y = -Math.PI / 2;
     this.app.scene.add(leftSidePanel);
     
     // Panel to the right of window (along Z axis, positive side)
-    const rightSidePanel = new THREE.Mesh(leftSidePanelGeom, wallMaterial);
+    const rightSidePanel = new THREE.Mesh(leftSidePanelGeom, createWallMaterial(sidePanelWidth, windowHeight));
     rightSidePanel.position.set(roomSize/2, windowCenterY, roomSize/2 - sidePanelWidth/2);
     rightSidePanel.rotation.y = -Math.PI / 2;
     this.app.scene.add(rightSidePanel);
@@ -201,7 +224,7 @@ class MyContents  {
     const doorTopPanelHeight = (wallHeight - 0.5) - doorTop; // 3.5 - 2.2 = 1.3
     if (doorTopPanelHeight > 0) {
         const doorTopPanelGeom = new THREE.PlaneGeometry(doorWidth + 0.16, doorTopPanelHeight); // Include frame width
-        const doorTopPanel = new THREE.Mesh(doorTopPanelGeom, wallMaterial);
+        const doorTopPanel = new THREE.Mesh(doorTopPanelGeom, createWallMaterial(doorWidth + 0.16, doorTopPanelHeight));
         const doorTopPanelY = doorTop + doorTopPanelHeight/2;
         doorTopPanel.position.set(-roomSize/2, doorTopPanelY, doorZPosition);
         doorTopPanel.rotation.y = Math.PI / 2;
@@ -212,7 +235,7 @@ class MyContents  {
     const leftWallSection1Width = roomSize/2 + doorZPosition - (doorWidth + 0.16)/2;
     if (leftWallSection1Width > 0) {
         const leftWallSection1Geom = new THREE.PlaneGeometry(leftWallSection1Width, wallHeight);
-        const leftWallSection1 = new THREE.Mesh(leftWallSection1Geom, wallMaterial);
+        const leftWallSection1 = new THREE.Mesh(leftWallSection1Geom, createWallMaterial(leftWallSection1Width, wallHeight));
         leftWallSection1.position.set(-roomSize/2, wallHeight/2 - 0.5, -roomSize/2 + leftWallSection1Width/2);
         leftWallSection1.rotation.y = Math.PI / 2;
         this.app.scene.add(leftWallSection1);
@@ -232,7 +255,7 @@ class MyContents  {
     const section2Width = windowInSectionStart - rightWallSectionStart;
     if (section2Width > 0) {
         const section2Geom = new THREE.PlaneGeometry(section2Width, wallHeight);
-        const section2 = new THREE.Mesh(section2Geom, wallMaterial);
+        const section2 = new THREE.Mesh(section2Geom, createWallMaterial(section2Width, wallHeight));
         section2.position.set(-roomSize/2, wallHeight/2 - 0.5, rightWallSectionStart + section2Width/2);
         section2.rotation.y = Math.PI / 2;
         this.app.scene.add(section2);
@@ -243,7 +266,7 @@ class MyContents  {
     const windowTopPanelHeight = (wallHeight - 0.5) - (wallHeight/2 + windowHeight/2);
     if (windowTopPanelHeight > 0) {
         const windowTopGeom = new THREE.PlaneGeometry(windowWidth, windowTopPanelHeight);
-        const windowTopPanel = new THREE.Mesh(windowTopGeom, wallMaterial);
+        const windowTopPanel = new THREE.Mesh(windowTopGeom, createWallMaterial(windowWidth, windowTopPanelHeight));
         windowTopPanel.position.set(-roomSize/2, wallHeight/2 + windowHeight/2 + windowTopPanelHeight/2, 0);
         windowTopPanel.rotation.y = Math.PI / 2;
         this.app.scene.add(windowTopPanel);
@@ -253,7 +276,7 @@ class MyContents  {
     const windowBottomPanelHeight = wallHeight/2 - windowHeight/2 - (-0.5);
     if (windowBottomPanelHeight > 0) {
         const windowBottomGeom = new THREE.PlaneGeometry(windowWidth, windowBottomPanelHeight);
-        const windowBottomPanel = new THREE.Mesh(windowBottomGeom, wallMaterial);
+        const windowBottomPanel = new THREE.Mesh(windowBottomGeom, createWallMaterial(windowWidth, windowBottomPanelHeight));
         windowBottomPanel.position.set(-roomSize/2, -0.5 + windowBottomPanelHeight/2, 0);
         windowBottomPanel.rotation.y = Math.PI / 2;
         this.app.scene.add(windowBottomPanel);
@@ -263,7 +286,7 @@ class MyContents  {
     const section3Width = roomSize/2 - windowInSectionEnd;
     if (section3Width > 0) {
         const section3Geom = new THREE.PlaneGeometry(section3Width, wallHeight);
-        const section3 = new THREE.Mesh(section3Geom, wallMaterial);
+        const section3 = new THREE.Mesh(section3Geom, createWallMaterial(section3Width, wallHeight));
         section3.position.set(-roomSize/2, wallHeight/2 - 0.5, windowInSectionEnd + section3Width/2);
         section3.rotation.y = Math.PI / 2;
         this.app.scene.add(section3);
