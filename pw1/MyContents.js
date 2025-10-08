@@ -243,41 +243,41 @@ class MyContents  {
 
     // box building disabled by default; buildBox() can be triggered from GUI
 
-        // Create a Plane Mesh with basic material (floor/background)
-        let plane = new THREE.PlaneGeometry( 10, 10 );
-        this.planeMesh = new THREE.Mesh( plane, this.wallMaterial );
-        this.planeMesh.rotation.x = -Math.PI / 2;
-        this.planeMesh.position.y = -0;
-        this.app.scene.add( this.planeMesh );
-        
-        // Create a smaller window plane on the left wall (typical window size)
-        let windowPlaneGeom = new THREE.PlaneGeometry( 2, 1.5 );
-        this.windowPlaneMesh = new THREE.Mesh( windowPlaneGeom, this.windowPlaneMaterial );
-        this.windowPlaneMesh.position.set(-roomSize/2 + 0.01, wallHeight/2, 0);
-        this.windowPlaneMesh.rotation.y = Math.PI / 2;
-        this.app.scene.add( this.windowPlaneMesh );
-        
-        // Add TV on the back wall
-        this.tv = new MyTv({ 
-            width: 2.5, 
-            height: 1.4, 
-            floorTexture: this.floorTexture,
-            videoSrc: './precocerto.mp4'
-        });
-        this.tv.position.set(0, wallHeight/2, roomSize/2 - 0.45);
-        this.app.scene.add(this.tv);
-        
-        // Add blue spotlight from TV screen to illuminate the room
-        this.tvLight = new THREE.SpotLight(0x4da6ff, 8.0, 20, Math.PI / 2.5, 0.3, 0.5); 
-        this.tvLight.position.set(0, wallHeight/2, roomSize/2 - 0.65);
-        this.tvLight.target.position.set(0, wallHeight/2 - 1, 0); 
-        this.app.scene.add(this.tvLight);
-        this.app.scene.add(this.tvLight.target);
-        
-        // Add helper to visualize the light
-        this.tvLightHelper = new THREE.SpotLightHelper(this.tvLight);
-        this.app.scene.add(this.tvLightHelper);
-    }
+    // Create a Plane Mesh with basic material (floor/background)
+    let plane = new THREE.PlaneGeometry( 10, 10 );
+    this.planeMesh = new THREE.Mesh( plane, this.wallMaterial );
+    this.planeMesh.rotation.x = -Math.PI / 2;
+    this.planeMesh.position.y = -0;
+    this.app.scene.add( this.planeMesh );
+    
+    // Create a smaller window plane on the left wall (typical window size)
+    let windowPlaneGeom = new THREE.PlaneGeometry( 2, 1.5 );
+    this.windowPlaneMesh = new THREE.Mesh( windowPlaneGeom, this.windowPlaneMaterial );
+    this.windowPlaneMesh.position.set(-roomSize/2 + 0.01, wallHeight/2, 0);
+    this.windowPlaneMesh.rotation.y = Math.PI / 2;
+    this.app.scene.add( this.windowPlaneMesh );
+    
+    // Add TV on the back wall
+    this.tv = new MyTv({ 
+        width: 2.5, 
+        height: 1.4, 
+        floorTexture: this.floorTexture,
+        videoSrc: './precocerto.mp4'
+    });
+    this.tv.position.set(0, wallHeight/2, roomSize/2 - 0.45);
+    this.app.scene.add(this.tv);
+    
+    // Add blue spotlight from TV screen to illuminate the room
+    this.tvLight = new THREE.SpotLight(0x4da6ff, 8.0, 20, Math.PI / 2.5, 0.3, 0.5); 
+    this.tvLight.position.set(0, wallHeight/2, roomSize/2 - 0.65);
+    this.tvLight.target.position.set(0, wallHeight/2 - 1, 0); 
+    this.app.scene.add(this.tvLight);
+    this.app.scene.add(this.tvLight.target);
+    
+    // Add helper to visualize the light
+    this.tvLightHelper = new THREE.SpotLightHelper(this.tvLight);
+    this.app.scene.add(this.tvLightHelper);
+}
     
     /**
      * updates the diffuse plane color and the material
@@ -305,6 +305,16 @@ class MyContents  {
     }
     
     /**
+     * builds the box mesh with current parameters
+     */
+    buildBox() {
+        let boxGeometry = new THREE.BoxGeometry(this.boxMeshSize, this.boxMeshSize, this.boxMeshSize);
+        let boxMaterial = new THREE.MeshPhongMaterial({ color: 0xffff00 });
+        this.boxMesh = new THREE.Mesh(boxGeometry, boxMaterial);
+        this.boxMesh.position.copy(this.boxDisplacement);
+    }
+    
+    /**
      * rebuilds the box mesh if required
      * this method is called from the gui interface
      */
@@ -326,6 +336,10 @@ class MyContents  {
         if (this.boxEnabled !== this.lastBoxEnabled) {
             this.lastBoxEnabled = this.boxEnabled
             if (this.boxEnabled) {
+                // Build the box if it doesn't exist yet
+                if (this.boxMesh === null) {
+                    this.buildBox();
+                }
                 this.app.scene.add(this.boxMesh)
             }
             else {
