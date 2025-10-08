@@ -6,6 +6,7 @@ import { MyChair } from './MyChair.js';
 import { MyPictureFrame } from './MyPictureFrame.js';
 import { MyFloorLamp } from './MyFloorLamp.js';
 import { MyTv } from './MyTv.js';
+import { MyWindow } from './MyWindow.js';
 
 /**
  *  This class contains the contents of out application
@@ -31,6 +32,7 @@ class MyContents  {
         this.floorTexture = textureLoader.load('./textures/floor.png');
         this.floorTextureMirrored = textureLoader.load('./textures/floor.png');
         this.windowTexture = textureLoader.load('./textures/window.jpg');
+        this.landscapeTexture = textureLoader.load('./textures/landscape.png');
         
         // Set wrap mode to repeat in both directions
         this.floorTexture.wrapS = THREE.RepeatWrapping;
@@ -134,14 +136,54 @@ class MyContents  {
     frontWall.rotation.y = Math.PI;
     this.app.scene.add(frontWall);
 
-    // right wall (positive x)
-    const sideWallGeom = new THREE.PlaneGeometry(roomSize, wallHeight);
-    const rightWall = new THREE.Mesh(sideWallGeom, wallMaterial);
-    rightWall.position.set(roomSize/2, wallHeight/2 - 0.5, 0);
-    rightWall.rotation.y = -Math.PI / 2;
-    this.app.scene.add(rightWall);
+    // right wall (positive x) - split into panels to create window opening
+    // Window dimensions: 2.0 wide × 1.5 high, centered on wall
+    const windowWidth = 2.0;
+    const windowHeight = 1.5;
+    const windowCenterY = wallHeight/2; // Y=2.0 to match the transparent window
+    
+    // Calculate window edges
+    const windowTop = windowCenterY + windowHeight/2; // 2.0 + 0.75 = 2.75
+    const windowBottom = windowCenterY - windowHeight/2; // 2.0 - 0.75 = 1.25
+    
+    // Panel above window (from window top to ceiling)
+    const topPanelHeight = (wallHeight - 0.5) - windowTop; // 3.5 - 2.75 = 0.75
+    if (topPanelHeight > 0) {
+        const topPanelGeom = new THREE.PlaneGeometry(roomSize, topPanelHeight);
+        const topPanel = new THREE.Mesh(topPanelGeom, wallMaterial);
+        const topPanelY = windowTop + topPanelHeight/2; // 2.75 + 0.375 = 3.125
+        topPanel.position.set(roomSize/2, topPanelY, 0);
+        topPanel.rotation.y = -Math.PI / 2;
+        this.app.scene.add(topPanel);
+    }
+    
+    // Panel below window (from floor to window bottom)
+    const bottomPanelHeight = windowBottom - (-0.5); // 1.25 - (-0.5) = 1.75
+    if (bottomPanelHeight > 0) {
+        const bottomPanelGeom = new THREE.PlaneGeometry(roomSize, bottomPanelHeight);
+        const bottomPanel = new THREE.Mesh(bottomPanelGeom, wallMaterial);
+        const bottomPanelY = -0.5 + bottomPanelHeight/2; // -0.5 + 0.875 = 0.375
+        bottomPanel.position.set(roomSize/2, bottomPanelY, 0);
+        bottomPanel.rotation.y = -Math.PI / 2;
+        this.app.scene.add(bottomPanel);
+    }
+    
+    // Panel to the left of window (along Z axis, negative side)
+    const sidePanelWidth = (roomSize - windowWidth) / 2; // (10 - 2) / 2 = 4
+    const leftSidePanelGeom = new THREE.PlaneGeometry(sidePanelWidth, windowHeight);
+    const leftSidePanel = new THREE.Mesh(leftSidePanelGeom, wallMaterial);
+    leftSidePanel.position.set(roomSize/2, windowCenterY, -roomSize/2 + sidePanelWidth/2);
+    leftSidePanel.rotation.y = -Math.PI / 2;
+    this.app.scene.add(leftSidePanel);
+    
+    // Panel to the right of window (along Z axis, positive side)
+    const rightSidePanel = new THREE.Mesh(leftSidePanelGeom, wallMaterial);
+    rightSidePanel.position.set(roomSize/2, windowCenterY, roomSize/2 - sidePanelWidth/2);
+    rightSidePanel.rotation.y = -Math.PI / 2;
+    this.app.scene.add(rightSidePanel);
 
     // left wall (negative x) - plain wall, window will be added as separate plane
+    const sideWallGeom = new THREE.PlaneGeometry(roomSize, wallHeight);
     const leftWall = new THREE.Mesh(sideWallGeom, wallMaterial);
     leftWall.position.set(-roomSize/2, wallHeight/2 - 0.5, 0);
     leftWall.rotation.y = Math.PI / 2;
@@ -256,6 +298,19 @@ class MyContents  {
     this.windowPlaneMesh.position.set(-roomSize/2 + 0.01, wallHeight/2, 0);
     this.windowPlaneMesh.rotation.y = Math.PI / 2;
     this.app.scene.add( this.windowPlaneMesh );
+    
+    // Add transparent window with outside view on the right wall (opposite wall)
+    this.transparentWindow = new MyWindow({ 
+        width: 2.0, 
+        height: 1.5, 
+        frameThickness: 0.08,
+        frameDepth: 0.15,
+        frameColor: 0x8B4513,
+        outsideTexture: this.landscapeTexture
+    });
+    this.transparentWindow.position.set(roomSize/2 - 0.01, wallHeight/2, 0);
+    this.transparentWindow.rotation.y = -Math.PI / 2; // Face inward (toward the room)
+    this.app.scene.add(this.transparentWindow);
     
     // Add TV on the back wall
     this.tv = new MyTv({ 
