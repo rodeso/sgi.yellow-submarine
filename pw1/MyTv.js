@@ -128,13 +128,13 @@ class MyTv extends THREE.Object3D {
         this.screen.rotation.y = Math.PI; // Rotate 180 degrees to face outward (toward viewer)
         this.add(this.screen);
 
-        // Wall mount support arm (behind the TV, extending toward the wall)
+        // Wall mount support arm
         const supportArmGeom = new THREE.BoxGeometry(0.3, 0.15, 0.4);
         const supportArm = new THREE.Mesh(supportArmGeom, frameMaterial);
         supportArm.position.set(0, 0, depth/2 + 0.2);
         this.add(supportArm);
         
-        // Wall mount plate (attaches to wall)
+        // Wall mount plate (
         const mountPlateGeom = new THREE.BoxGeometry(0.4, 0.4, 0.05);
         const mountPlate = new THREE.Mesh(mountPlateGeom, frameMaterial);
         mountPlate.position.set(0, 0, depth/2 + 0.4);

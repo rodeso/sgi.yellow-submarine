@@ -78,18 +78,6 @@ class MyContents  {
             this.app.scene.add(this.axis)
         }
 
-        // add a point light on top of the model
-        /*
-        const pointLight = new THREE.PointLight( 0xffffff, 500, 0 );
-        pointLight.position.set( 0, -20, 0 );
-        this.app.scene.add( pointLight );
-        
-
-        // add a point light helper for the previous point light
-        const sphereSize = 0.5;
-        const pointLightHelper = new THREE.PointLightHelper( pointLight, sphereSize );
-        this.app.scene.add( pointLightHelper );
-        */
 
         // add an ambient light
         const ambientLight = new THREE.AmbientLight( 0x444444 );
@@ -226,13 +214,12 @@ class MyContents  {
 
 
 
-    // Decorative compound object on the table: a small lamp implemented in MyLamp
+    // small lamp implemented in MyLamp
     const lamp = new MyLamp({ baseRadius: 0.1, baseHeight: 0.35, stemHeight: 0.2, shadeRadius: 0.2 });
     lamp.position.set(0.5, 1.0 + 0.15/2, 0);
     this.app.scene.add(lamp);
 
-    // Add a point light to the table lamp (much stronger)
-    // Position: table height (1.0) + lamp base on table (0.15/2) + base height (0.35) + stem height (0.2) + shade center
+    // Add a point light to the table lamp 
     this.tableLampLight = new THREE.PointLight(0xffffdd, 5.0, 8); // Much stronger warm white light
     this.tableLampLight.position.set(0.5, 1.0 + 0.15/2 + 0.35 + 0.2 + 0.1, 0); // Inside the lamp shade
     this.tableLampLight.castShadow = true;
@@ -253,19 +240,6 @@ class MyContents  {
     this.floorLamp.position.set(roomSize/2 - 0.5, 0, -roomSize/2 + 0.5); // Front-right corner
     this.floorLamp.rotation.y = Math.PI * 1.3; // Rotate towards the front (90 degrees)
     this.app.scene.add(this.floorLamp);
-
-
-    // Additional decorative object: a bottle (cylinder + cone) on the table
-    const bottle = new THREE.Object3D();
-    const bottleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.6, 16), new THREE.MeshPhongMaterial({ color: 0x3366ff }));
-    bottleBody.position.y = 1.0 + 0.6/2;
-    bottle.add(bottleBody);
-    const bottleTop = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.15, 12), new THREE.MeshPhongMaterial({ color: 0x223344 }));
-    bottleTop.position.y = 1.0 + 0.6 + 0.075;
-    bottle.add(bottleTop);
-    bottle.position.x = -0.8;
-    bottle.position.z = 0.3;
-    // bottle constructed but not added to the scene by default
 
     // box building disabled by default; buildBox() can be triggered from GUI
 
@@ -295,9 +269,8 @@ class MyContents  {
         
         // Add blue spotlight from TV screen to illuminate the room
         this.tvLight = new THREE.SpotLight(0x4da6ff, 8.0, 20, Math.PI / 2.5, 0.3, 0.5); 
-        // Parameters: color, intensity (much higher!), distance (longer reach), angle (wider), penumbra, decay (less decay)
-        this.tvLight.position.set(0, wallHeight/2, roomSize/2 - 0.65); // Position at TV screen center
-        this.tvLight.target.position.set(0, wallHeight/2 - 1, 0); // Point toward center of room, slightly down
+        this.tvLight.position.set(0, wallHeight/2, roomSize/2 - 0.65);
+        this.tvLight.target.position.set(0, wallHeight/2 - 1, 0); 
         this.app.scene.add(this.tvLight);
         this.app.scene.add(this.tvLight.target);
         
