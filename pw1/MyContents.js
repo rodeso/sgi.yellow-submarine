@@ -7,6 +7,7 @@ import { MyPictureFrame } from './MyPictureFrame.js';
 import { MyFloorLamp } from './MyFloorLamp.js';
 import { MyTv } from './MyTv.js';
 import { MyWindow } from './MyWindow.js';
+import { MyDoor } from './MyDoor.js';
 
 /**
  *  This class contains the contents of out application
@@ -33,6 +34,7 @@ class MyContents  {
         this.floorTextureMirrored = textureLoader.load('./textures/floor.png');
         this.windowTexture = textureLoader.load('./textures/window.jpg');
         this.landscapeTexture = textureLoader.load('./textures/landscape.png');
+        this.doorTexture = textureLoader.load('./textures/door.png');
         
         // Set wrap mode to repeat in both directions
         this.floorTexture.wrapS = THREE.RepeatWrapping;
@@ -182,12 +184,88 @@ class MyContents  {
     rightSidePanel.rotation.y = -Math.PI / 2;
     this.app.scene.add(rightSidePanel);
 
-    // left wall (negative x) - plain wall, window will be added as separate plane
-    const sideWallGeom = new THREE.PlaneGeometry(roomSize, wallHeight);
-    const leftWall = new THREE.Mesh(sideWallGeom, wallMaterial);
-    leftWall.position.set(-roomSize/2, wallHeight/2 - 0.5, 0);
-    leftWall.rotation.y = Math.PI / 2;
-    this.app.scene.add(leftWall);
+    // left wall (negative x) - split into panels to create door opening
+    // Door dimensions: 1.0 wide × 2.2 high, positioned near the front wall
+    const doorWidth = 1.3;
+    const doorHeight = 2.5;
+    const doorCenterY = doorHeight / 2; // Door starts from floor: Y = 1.1
+    const doorZPosition = -roomSize/2 + 2.5; // 2.5 units from the front wall
+    
+    // Calculate door edges
+    const doorTop = doorCenterY + doorHeight/2; // 1.1 + 1.1 = 2.2
+    const doorBottom = doorCenterY - doorHeight/2; // 1.1 - 1.1 = 0
+    
+    // Panel above door
+    const doorTopPanelHeight = (wallHeight - 0.5) - doorTop; // 3.5 - 2.2 = 1.3
+    if (doorTopPanelHeight > 0) {
+        const doorTopPanelGeom = new THREE.PlaneGeometry(doorWidth + 0.16, doorTopPanelHeight); // Include frame width
+        const doorTopPanel = new THREE.Mesh(doorTopPanelGeom, wallMaterial);
+        const doorTopPanelY = doorTop + doorTopPanelHeight/2;
+        doorTopPanel.position.set(-roomSize/2, doorTopPanelY, doorZPosition);
+        doorTopPanel.rotation.y = Math.PI / 2;
+        this.app.scene.add(doorTopPanel);
+    }
+    
+    // Left wall section (from back wall to door)
+    const leftWallSection1Width = roomSize/2 + doorZPosition - (doorWidth + 0.16)/2;
+    if (leftWallSection1Width > 0) {
+        const leftWallSection1Geom = new THREE.PlaneGeometry(leftWallSection1Width, wallHeight);
+        const leftWallSection1 = new THREE.Mesh(leftWallSection1Geom, wallMaterial);
+        leftWallSection1.position.set(-roomSize/2, wallHeight/2 - 0.5, -roomSize/2 + leftWallSection1Width/2);
+        leftWallSection1.rotation.y = Math.PI / 2;
+        this.app.scene.add(leftWallSection1);
+    }
+    
+    // Right wall section (from door to back wall, with window cutout)
+    const rightWallSectionStart = doorZPosition + (doorWidth + 0.16)/2;
+    const rightWallSectionWidth = roomSize/2 - rightWallSectionStart;
+    
+    // This section needs a window cutout, so split it further
+    // Top panel (above window) in this section
+    const windowZ = 0; // Window is centered on the wall
+    const windowInSectionStart = windowZ - windowWidth/2;
+    const windowInSectionEnd = windowZ + windowWidth/2;
+    
+    // Panel from door to window
+    const section2Width = windowInSectionStart - rightWallSectionStart;
+    if (section2Width > 0) {
+        const section2Geom = new THREE.PlaneGeometry(section2Width, wallHeight);
+        const section2 = new THREE.Mesh(section2Geom, wallMaterial);
+        section2.position.set(-roomSize/2, wallHeight/2 - 0.5, rightWallSectionStart + section2Width/2);
+        section2.rotation.y = Math.PI / 2;
+        this.app.scene.add(section2);
+    }
+    
+    // Panels around window (above and below)
+    // Top panel above window
+    const windowTopPanelHeight = (wallHeight - 0.5) - (wallHeight/2 + windowHeight/2);
+    if (windowTopPanelHeight > 0) {
+        const windowTopGeom = new THREE.PlaneGeometry(windowWidth, windowTopPanelHeight);
+        const windowTopPanel = new THREE.Mesh(windowTopGeom, wallMaterial);
+        windowTopPanel.position.set(-roomSize/2, wallHeight/2 + windowHeight/2 + windowTopPanelHeight/2, 0);
+        windowTopPanel.rotation.y = Math.PI / 2;
+        this.app.scene.add(windowTopPanel);
+    }
+    
+    // Bottom panel below window
+    const windowBottomPanelHeight = wallHeight/2 - windowHeight/2 - (-0.5);
+    if (windowBottomPanelHeight > 0) {
+        const windowBottomGeom = new THREE.PlaneGeometry(windowWidth, windowBottomPanelHeight);
+        const windowBottomPanel = new THREE.Mesh(windowBottomGeom, wallMaterial);
+        windowBottomPanel.position.set(-roomSize/2, -0.5 + windowBottomPanelHeight/2, 0);
+        windowBottomPanel.rotation.y = Math.PI / 2;
+        this.app.scene.add(windowBottomPanel);
+    }
+    
+    // Panel from window to back wall
+    const section3Width = roomSize/2 - windowInSectionEnd;
+    if (section3Width > 0) {
+        const section3Geom = new THREE.PlaneGeometry(section3Width, wallHeight);
+        const section3 = new THREE.Mesh(section3Geom, wallMaterial);
+        section3.position.set(-roomSize/2, wallHeight/2 - 0.5, windowInSectionEnd + section3Width/2);
+        section3.rotation.y = Math.PI / 2;
+        this.app.scene.add(section3);
+    }
 
     // Add picture frames on the walls (implemented in MyPictureFrame)
     const picture1 = new MyPictureFrame({ width: 1.5, height: 1.5, frameWidth: 0.1, color: 0x663300, texturePath: 'https://avatars.githubusercontent.com/u/145766625?v=4' });
@@ -311,6 +389,21 @@ class MyContents  {
     this.transparentWindow.position.set(roomSize/2 - 0.01, wallHeight/2, 0);
     this.transparentWindow.rotation.y = -Math.PI / 2; // Face inward (toward the room)
     this.app.scene.add(this.transparentWindow);
+    
+    // Add door on the left wall near the front wall
+    this.door = new MyDoor({
+        width: doorWidth,
+        height: doorHeight,
+        frameThickness: 0.08,
+        frameDepth: 0.15,
+        doorThickness: 0.02,
+        doorColor: 0x8B4513,
+        frameColor: 0x654321,
+        doorTexture: this.doorTexture // Use door texture for the door
+    });
+    this.door.position.set(-roomSize/2 + 0.01, doorCenterY, doorZPosition);
+    this.door.rotation.y = Math.PI / 2; // Face inward (toward the room)
+    this.app.scene.add(this.door);
     
     // Add TV on the back wall
     this.tv = new MyTv({ 
