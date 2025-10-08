@@ -35,6 +35,7 @@ class MyContents  {
         this.windowTexture = textureLoader.load('./textures/window.jpg');
         this.landscapeTexture = textureLoader.load('./textures/landscape.png');
         this.doorTexture = textureLoader.load('./textures/door.png');
+        this.chairTexture = textureLoader.load('./textures/chair.png');
         
         // Set wrap mode to repeat in both directions
         this.floorTexture.wrapS = THREE.RepeatWrapping;
@@ -289,7 +290,14 @@ class MyContents  {
     this.app.scene.add(table);
 
     // Add four chairs around the table
-    const chairOpts = { width: 0.8, depth: 0.8, seatHeight: 0.55, seatThickness: 0.08, backrestHeight: 0.7 };
+    const chairOpts = { 
+        width: 0.8, 
+        depth: 0.8, 
+        seatHeight: 0.55, 
+        seatThickness: 0.04, 
+        backrestHeight: 0.9,
+        seatTexture: this.chairTexture
+    };
     const chairDistX = 4/2 + 0.6; // table half-width + larger gap for bigger chairs
     const chairDistZ = 2.2/2 + 0.6; // table half-depth + larger gap for bigger chairs
 

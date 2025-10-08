@@ -6,7 +6,7 @@ import * as THREE from 'three';
  */
 class MyChair extends THREE.Object3D {
     /**
-     * options: width, depth, seatHeight, seatThickness, legRadius, backrestHeight, color
+     * options: width, depth, seatHeight, seatThickness, legRadius, backrestHeight, color, seatTexture
      */
     constructor(options = {}) {
         super();
@@ -14,14 +14,20 @@ class MyChair extends THREE.Object3D {
         const width = options.width || 0.6;
         const depth = options.depth || 0.6;
         const seatHeight = options.seatHeight || 0.45; // top of seat
-        const seatThickness = options.seatThickness || 0.06;
+        const seatThickness = options.seatThickness || 0.04;
         const legRadius = options.legRadius || 0.03;
         const backrestHeight = options.backrestHeight || 0.45;
         const color = options.color || 0x663300;
+        const seatTexture = options.seatTexture || null;
 
+        // Seat material with texture
+        const seatMat = new THREE.MeshPhongMaterial({ 
+            color: color,
+            map: seatTexture
+        });
+        
         // Seat
         const seatGeom = new THREE.BoxGeometry(width, seatThickness, depth);
-        const seatMat = new THREE.MeshPhongMaterial({ color: color });
         const seatMesh = new THREE.Mesh(seatGeom, seatMat);
         // seat center Y
         seatMesh.position.y = seatHeight + seatThickness / 2;
@@ -47,12 +53,12 @@ class MyChair extends THREE.Object3D {
         });
 
         // Backrest
-        const backGeom = new THREE.BoxGeometry(width, backrestHeight, 0.06);
+        const backGeom = new THREE.BoxGeometry(width, backrestHeight, 0.05);
         const backMat = seatMat;
         const backMesh = new THREE.Mesh(backGeom, backMat);
         // place backrest at the back edge of the seat
         backMesh.position.y = seatHeight + seatThickness / 2 + backrestHeight / 2;
-        backMesh.position.z = - (depth / 2) + 0.03; // slight inset
+        backMesh.position.z = - (depth / 2) + 0.01; // slight inset
         this.add(backMesh);
     }
 }
