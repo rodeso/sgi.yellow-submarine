@@ -30,15 +30,6 @@ class MyGuiInterface  {
      * Initialize the gui interface
      */
     init() {
-        // add a folder to the gui interface for the box
-        const boxFolder = this.datgui.addFolder( 'Box' );
-        // note that we are using a property from the contents object 
-        boxFolder.add(this.contents, 'boxMeshSize', 0, 10).name("size").onChange( () => { this.contents.rebuildBox() } );
-        boxFolder.add(this.contents, 'boxEnabled', true).name("enabled");
-        boxFolder.add(this.contents.boxDisplacement, 'x', -5, 5)
-        boxFolder.add(this.contents.boxDisplacement, 'y', -5, 5)
-        boxFolder.add(this.contents.boxDisplacement, 'z', -5, 5)
-        boxFolder.open()
         
         const data = {  
             'diffuse color': this.contents.diffusePlaneColor,
@@ -88,6 +79,30 @@ class MyGuiInterface  {
         spotLightFolder.add(this.contents.spotLight.target.position, 'z', -20, 20).name('target z').onChange(()=>{ this.contents.spotLightHelper.update(); });
         spotLightFolder.open()
 
+        // Lamp Lights folder
+        const lampsFolder = this.datgui.addFolder('Lamps')
+        
+        // Table Lamp controls
+        lampsFolder.add(this.contents.tableLampLight, 'visible').name('Table Lamp On/Off').onChange((v)=>{ 
+            this.contents.tableLampLightHelper.visible = v; 
+        });
+        lampsFolder.add(this.contents.tableLampLight, 'intensity', 0, 10).name('Table Lamp Intensity');
+        
+        // Floor Lamp controls
+        lampsFolder.add(this.contents.floorLamp.spotlight, 'visible').name('Floor Lamp On/Off').onChange((v)=>{ 
+            this.contents.floorLamp.spotlightHelper.visible = v; 
+        });
+        lampsFolder.add(this.contents.floorLamp.spotlight, 'intensity', 0, 20).name('Floor Lamp Intensity');
+
+        const tvFolder = this.datgui.addFolder('TV')
+
+        tvFolder.add(this.contents.tvLight, 'visible').name('TV On/Off').onChange((v)=>{ 
+            this.contents.tvLightHelper.visible = v;
+            this.contents.tv.togglePower(v);
+        });
+        
+        lampsFolder.open()
+
         const textureFolder = this.datgui.addFolder('Textures')
         textureFolder.add(this.contents, 'activeTextureWrapping', [ 'Clamp to Edge', 'Repeat'] ).name("active texture wrapping").onChange((value) => {
             // Change the wrapping mode of the window texture
@@ -101,6 +116,16 @@ class MyGuiInterface  {
             // Update the texture to reflect the wrapping change
             this.contents.windowTexture.needsUpdate = true;
         });
+        
+        // Window texture repeat controls
+        textureFolder.add(this.contents.windowTexture.repeat, 'x', 0.1, 10).name('repeat X').onChange(()=>{ this.contents.windowTexture.needsUpdate = true; });
+        textureFolder.add(this.contents.windowTexture.repeat, 'y', 0.1, 10).name('repeat Y').onChange(()=>{ this.contents.windowTexture.needsUpdate = true; });
+        
+        // Window texture offset controls
+        textureFolder.add(this.contents.windowTexture.offset, 'x', -1, 1).name('offset X').onChange(()=>{ this.contents.windowTexture.needsUpdate = true; });
+        textureFolder.add(this.contents.windowTexture.offset, 'y', -1, 1).name('offset Y').onChange(()=>{ this.contents.windowTexture.needsUpdate = true; });
+        
+        textureFolder.open();
 
     }
 }
