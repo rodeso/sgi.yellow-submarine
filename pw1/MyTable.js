@@ -15,7 +15,7 @@ class MyTable extends THREE.Object3D {
         const width = options.width || 4;
         const depth = options.depth || 2.2;
         const thickness = options.thickness || 0.15;
-        const legRadius = options.legRadius || 0.08;
+        const legRadius = options.legRadius || 0.06;
         const legHeight = (options.legHeight || 1) - thickness/2;
         const color = options.color || 0x8B5A2B; // brown
 
@@ -44,7 +44,7 @@ class MyTable extends THREE.Object3D {
 
         // Legs: four cylinders located near the corners under the top
         const legGeom = new THREE.CylinderGeometry(legRadius, legRadius, legHeight, 16);
-        const legMat = new THREE.MeshPhongMaterial({ color: 0x333333, specular: 0x111111, shininess: 10 });
+        const legMat = new THREE.MeshPhongMaterial({ color: 0x333333, specular: 0xffffff, shininess: 10 });
 
         const xOffset = (width/2) - legRadius - 0.05;
         const zOffset = (depth/2) - legRadius - 0.05;

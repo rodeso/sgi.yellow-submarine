@@ -30,7 +30,7 @@ class MyChair extends THREE.Object3D {
         // Legs
         const legHeight = seatHeight; // from floor to bottom of seat
         const legGeom = new THREE.CylinderGeometry(legRadius, legRadius, legHeight, 12);
-        const legMat = new THREE.MeshPhongMaterial({ color: 0x222222 });
+        const legMat = new THREE.MeshPhongMaterial({ color: 0x222222, specular: 0xffffff, shininess: 10 });
 
         const xOffset = (width / 2) - legRadius - 0.02;
         const zOffset = (depth / 2) - legRadius - 0.02;
