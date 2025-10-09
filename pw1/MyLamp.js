@@ -20,7 +20,11 @@ class MyLamp extends THREE.Object3D {
 
         // Base
         const baseGeom = new THREE.CylinderGeometry(baseRadius, baseRadius, baseHeight, 16);
-        const baseMat = new THREE.MeshPhongMaterial({ color: baseColor });
+        const baseMat = new THREE.MeshPhongMaterial({ 
+            color: baseColor, 
+            shininess: 20,           
+            specular: 0x0000dd       
+        });
         const baseMesh = new THREE.Mesh(baseGeom, baseMat);
         baseMesh.position.y = baseHeight / 2;
         this.add(baseMesh);
@@ -33,7 +37,7 @@ class MyLamp extends THREE.Object3D {
         stemMesh.position.y = baseHeight + (stemHeight / 2);
         this.add(stemMesh);
 
-        // Shade (sphere)
+        // Shade
         const shadeGeom = new THREE.CylinderGeometry(shadeRadius, shadeRadius, shadeRadius * 1.2, 16);
         const shadeMat = new THREE.MeshPhongMaterial({ 
             color: shadeColor,
