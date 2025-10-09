@@ -9,6 +9,8 @@ import { MyTv } from './MyTv.js';
 import { MyWindow } from './MyWindow.js';
 import { MyDoor } from './MyDoor.js';
 import { MyFlowerPot } from './MyFlowerPot.js';
+import { MyHelicopter } from './MyHelicopter.js';
+
 
 /**
  *  This class contains the contents of out application
@@ -468,6 +470,12 @@ class MyContents  {
     // Add helper to visualize the light
     this.tvLightHelper = new THREE.SpotLightHelper(this.tvLight);
     this.app.scene.add(this.tvLightHelper);
+
+    // Create and add the helicopter
+    this.helicopter = new MyHelicopter(0.2);
+    this.helicopter.position.set(3, 0, -2.5);
+    this.helicopter.rotation.y = -Math.PI/2; // Face the camera
+    this.app.scene.add(this.helicopter);
 }
     
     /**
@@ -559,7 +567,11 @@ class MyContents  {
         if (this.tv && this.tv.update) {
             this.tv.update();
         }
+        this.helicopter.update();
+
+
     }
+
 
 }
 

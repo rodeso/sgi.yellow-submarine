@@ -15,6 +15,7 @@
   - Advanced lighting: ambient, directional, spot, and point lights.
   - Textured walls, floor, window, door, and furniture.
   - Interactive elements (box mesh, TV video texture).
+  - Animated helicopter with rotating rotors and hovering effect.
   - Modular code structure for easy extension.
 
 - **Scene Description:**
