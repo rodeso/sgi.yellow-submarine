@@ -140,6 +140,25 @@ class MyTv extends THREE.Object3D {
         mountPlate.position.set(0, 0, depth/2 + 0.4);
         this.add(mountPlate);
     }
+
+    togglePower(isOn) {
+        if (isOn) {
+            if (this.videoTexture && this.video) {
+                this.screenMaterial.map = this.videoTexture;
+                this.screenMaterial.color.setHex(0xffffff); // Reset to white to show video
+                this.video.play();
+            }
+        } else {
+            this.screenMaterial.map = null;
+            this.screenMaterial.color.setHex(0x000000); // Set to black
+        
+            this.video.pause();
+        
+        }
+        
+        // Update the material
+        this.screenMaterial.needsUpdate = true;
+    }
     
     /**
      * Update method to be called in the render loop
