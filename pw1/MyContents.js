@@ -369,9 +369,9 @@ class MyContents  {
 
 
     // small lamp implemented in MyLamp
-    const lamp = new MyLamp({ baseRadius: 0.1, baseHeight: 0.35, stemHeight: 0.2, shadeRadius: 0.2, lampTexture: this.lampTexture });
-    lamp.position.set(0.5, 1.0 + 0.15/2, 0);
-    this.app.scene.add(lamp);
+    this.lamp = new MyLamp({ baseRadius: 0.1, baseHeight: 0.35, stemHeight: 0.2, shadeRadius: 0.2, lampTexture: this.lampTexture });
+    this.lamp.position.set(0.5, 1.0 + 0.15/2, 0);
+    this.app.scene.add(this.lamp);
 
     // Add flower pot on the table (opposite side from lamp)
     const flowerPot = new MyFlowerPot({ 
