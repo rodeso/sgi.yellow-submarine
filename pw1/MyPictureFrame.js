@@ -8,7 +8,6 @@ class MyPictureFrame extends THREE.Object3D {
     width = 2,
     height = 2,
     frameWidth = 0.1,
-    frameThickness = 0.1,
     frameDepth = 0.2,
     color = 0x8B4513,
     texturePath = null
