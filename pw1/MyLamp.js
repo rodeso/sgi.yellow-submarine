@@ -5,7 +5,7 @@ import * as THREE from 'three';
  */
 class MyLamp extends THREE.Object3D {
     /**
-     * @param {object} options: baseRadius, baseHeight, stemRadius, stemHeight, shadeRadius, color
+     * @param {object} options: baseRadius, baseHeight, stemRadius, stemHeight, shadeRadius, color, lampTexture
      */
     constructor(options = {}) {
         super();
@@ -17,14 +17,28 @@ class MyLamp extends THREE.Object3D {
         const shadeRadius = options.shadeRadius || 0.2;
         const baseColor = options.baseColor || 0x000022;
         const shadeColor = options.shadeColor || 0xffdd88;
+        const lampTexture = options.lampTexture || null;
 
         // Base
         const baseGeom = new THREE.CylinderGeometry(baseRadius, baseRadius, baseHeight, 16);
-        const baseMat = new THREE.MeshPhongMaterial({ 
-            color: baseColor, 
-            shininess: 20,           
-            specular: 0x0000dd       
-        });
+        let baseMat;
+        if (lampTexture) {
+            lampTexture.wrapS = THREE.RepeatWrapping;
+            lampTexture.wrapT = THREE.RepeatWrapping;
+            lampTexture.repeat.set(1, 1); // Adjust tiling as needed
+            baseMat = new THREE.MeshPhongMaterial({ 
+                color: 0xffffff, 
+                shininess: 80,           
+                specular: 0xffffff,
+                map: lampTexture
+            });
+        } else {
+            baseMat = new THREE.MeshPhongMaterial({ 
+                color: baseColor, 
+                shininess: 20,           
+                specular: 0x0000dd       
+            });
+        }
         const baseMesh = new THREE.Mesh(baseGeom, baseMat);
         baseMesh.position.y = baseHeight / 2;
         this.add(baseMesh);
@@ -50,6 +64,7 @@ class MyLamp extends THREE.Object3D {
         // position shade so its bottom touches top of stem (small overlap to avoid z-fighting)
         shadeMesh.position.y = baseHeight + stemHeight + shadeRadius - 0.15;
         this.add(shadeMesh);
+
     }
 }
 
