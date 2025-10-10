@@ -41,6 +41,8 @@ class MyLamp extends THREE.Object3D {
         const shadeGeom = new THREE.CylinderGeometry(shadeRadius, shadeRadius, shadeRadius * 1.2, 16);
         const shadeMat = new THREE.MeshPhongMaterial({ 
             color: shadeColor,
+            emissive: shadeColor,
+            emissiveIntensity: 0.5,  // Initial emissive intensity (will be controlled by GUI)
             shininess: 100,
             transparent: true,
             opacity: 0.95,  // Almost opaque but allows light to shine through

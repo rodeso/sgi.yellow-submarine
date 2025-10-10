@@ -86,7 +86,15 @@ class MyGuiInterface  {
         lampsFolder.add(this.contents.tableLampLight, 'visible').name('Table Lamp On/Off').onChange((v)=>{ 
             this.contents.tableLampLightHelper.visible = v; 
         });
-        lampsFolder.add(this.contents.tableLampLight, 'intensity', 0, 10).name('Table Lamp Intensity');
+        lampsFolder.add(this.contents.tableLampLight, 'intensity', 0, 10).name('Table Lamp Intensity').onChange((v)=>{
+            // Update the lamp shade emissive intensity based on light intensity
+            const lampShade = this.contents.lamp.children[2]; // Shade is the 3rd child (index 2)
+            if (lampShade && lampShade.material) {
+                // Scale emissive intensity: light intensity 0-10 maps to emissive intensity 0-1
+                const emissiveIntensity = v / 10.0;
+                lampShade.material.emissiveIntensity = emissiveIntensity;
+            }
+        });
         
         // Floor Lamp controls
         lampsFolder.add(this.contents.floorLamp.spotlight, 'visible').name('Floor Lamp On/Off').onChange((v)=>{ 
