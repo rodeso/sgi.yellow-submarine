@@ -100,7 +100,14 @@ class MyGuiInterface  {
         lampsFolder.add(this.contents.floorLamp.spotlight, 'visible').name('Floor Lamp On/Off').onChange((v)=>{ 
             this.contents.floorLamp.spotlightHelper.visible = v; 
         });
-        lampsFolder.add(this.contents.floorLamp.spotlight, 'intensity', 0, 20).name('Floor Lamp Intensity');
+        lampsFolder.add(this.contents.floorLamp.spotlight, 'intensity', 0, 20).name('Floor Lamp Intensity').onChange((v)=>{
+            // Update the emissive circle intensity based on spotlight intensity
+            if (this.contents.floorLamp.emissiveCircle && this.contents.floorLamp.emissiveCircle.material) {
+                // Scale emissive intensity: light intensity 0-20 maps to emissive intensity 0-1
+                const emissiveIntensity = v / 20.0;
+                this.contents.floorLamp.emissiveCircle.material.emissiveIntensity = emissiveIntensity;
+            }
+        });
 
         const tvFolder = this.datgui.addFolder('TV')
 

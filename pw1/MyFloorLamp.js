@@ -106,6 +106,51 @@ export class MyFloorLamp extends THREE.Object3D {
         shade.rotation.z = 0.8; // Slight angle
         this.add(shade);
 
+        // Add emissive circle at the bottom of the shade cone
+        const circleGeometry = new THREE.CircleGeometry(shadeBottomRadius * 0.95, 32); // Slightly smaller than shade bottom
+        const circleMaterial = new THREE.MeshPhongMaterial({
+            color: lightColor,
+            emissive: lightColor,
+            emissiveIntensity: 0.4,  // Initial emissive intensity (will be controlled by GUI)
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.9
+        });
+        this.emissiveCircle = new THREE.Mesh(circleGeometry, circleMaterial);
+        
+        // Match the circle's position and rotation to the shade's base opening
+        const tiltAngle = 0.8;
+        
+        // The shade's center position
+        const shadeCenterX = shadeJointX + 0.15;
+        const shadeCenterY = shadeJointY - shadeHeight / 3.3 - jointRadius;
+        const shadeCenterZ = 0;
+        
+        // Calculate where the bottom of the cone is after rotation
+        // When a cylinder is rotated around Z-axis, the bottom moves
+        const bottomDistanceFromCenter = shadeHeight / 2;
+        const bottomOffsetX = bottomDistanceFromCenter * Math.sin(tiltAngle);
+        const bottomOffsetY = -bottomDistanceFromCenter * Math.cos(tiltAngle);
+        
+        // Add offset to avoid z-fighting
+        const zFightingOffset = 0.01;
+        const offsetX = zFightingOffset * Math.sin(tiltAngle);
+        const offsetY = -zFightingOffset * Math.cos(tiltAngle);
+        
+        // Position the circle at the bottom opening of the tilted shade
+        this.emissiveCircle.position.set(
+            shadeCenterX + bottomOffsetX + offsetX, 
+            shadeCenterY + bottomOffsetY + offsetY, 
+            shadeCenterZ
+        );
+        
+        // Rotate to align with the bottom opening of the tilted cone
+        // The circle needs to be perpendicular to the cone's axis
+        // Cone is tilted on Z-axis, so circle rotates on Y-axis to match
+        this.emissiveCircle.rotation.y = tiltAngle; // Match the tilt angle
+        this.emissiveCircle.rotation.x = Math.PI / 2; // Face downward
+        this.add(this.emissiveCircle);
+
         // Add spotlight inside the shade (optional)
         if (enableLight) {
             // Position the light at the center of the shade opening
