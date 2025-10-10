@@ -14,7 +14,6 @@ class MyFlowerPot extends THREE.Object3D {
         const potRadius = options.potRadius || 0.15;
         const potHeight = options.potHeight || 0.25;
         const potColor = options.potColor || 0x8B4513; // Brown terracotta
-        const flowerColor = options.flowerColor || 0xFF1493; // Deep pink
         const stemColor = options.stemColor || 0x228B22; // Forest green
         const leafColor = options.leafColor || 0x32CD32; // Lime green
 
@@ -45,7 +44,7 @@ class MyFlowerPot extends THREE.Object3D {
         const soilMaterial = new THREE.MeshPhongMaterial({ color: 0x3E2723, side: THREE.DoubleSide });
         const soil = new THREE.Mesh(soilGeom, soilMaterial);
         soil.rotation.x = -Math.PI / 2;
-        soil.position.y = potHeight;
+        soil.position.y = potHeight + 0.001;
         this.add(soil);
 
         // Stem material
