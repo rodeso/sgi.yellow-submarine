@@ -23,7 +23,7 @@ class MyHelicopter extends THREE.Group {
 
     // Main rotor
     const mainRotorGeometry = new THREE.BoxGeometry(0.1 * scaleFactor, 5 * scaleFactor, 0.1 * scaleFactor);
-    const mainRotorMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
+    const mainRotorMaterial = new THREE.MeshStandardMaterial({ color: 0x333333, specular: 0xffffff, shininess: 10 });
     this.mainRotor = new THREE.Mesh(mainRotorGeometry, mainRotorMaterial);
     this.mainRotor.position.set(0, 0.35 * scaleFactor, 0);
     this.mainRotor.rotation.x = Math.PI / 2;
@@ -31,14 +31,14 @@ class MyHelicopter extends THREE.Group {
 
     // Tail rotor
     const tailRotorGeometry = new THREE.BoxGeometry(0.05 * scaleFactor, 0.5 * scaleFactor, 0.05 * scaleFactor);
-    const tailRotorMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
+    const tailRotorMaterial = new THREE.MeshStandardMaterial({ color: 0x333333, specular: 0xffffff, shininess: 10 });
     this.tailRotor = new THREE.Mesh(tailRotorGeometry, tailRotorMaterial);
     this.tailRotor.position.set(-1.75 * scaleFactor, 0, 0);
     this.tailRotor.rotation.z = Math.PI / 2;
     this.add(this.tailRotor);
 
     // Landing skids
-    const skidMaterial = new THREE.MeshStandardMaterial({ color: 0x000000 });
+    const skidMaterial = new THREE.MeshStandardMaterial({ color: 0x333333, specular: 0xffffff, shininess: 10 });
     const skid1 = new THREE.Mesh(new THREE.BoxGeometry(1.5 * scaleFactor, 0.05 * scaleFactor, 0.05 * scaleFactor), skidMaterial);
     skid1.position.set(0, -0.35 * scaleFactor, 0.25 * scaleFactor);
     this.add(skid1);
