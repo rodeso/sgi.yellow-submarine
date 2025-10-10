@@ -29,9 +29,6 @@
   - Open `index.html` in your browser to view the scene.
 
 - **Scene preview:**
-  - [Main Scene File](./pw1/MyContents.js)
-  
-----
-## Issues/Problems
 
-- (items describing unimplemented features, bugs, problems, etc.)
+  ![Preview](preview.png) 
+  
