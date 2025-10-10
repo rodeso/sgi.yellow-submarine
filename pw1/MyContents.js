@@ -473,8 +473,8 @@ class MyContents  {
 
     // Create and add the helicopter
     this.helicopter = new MyHelicopter(0.2);
-    this.helicopter.position.set(3, 0, -2.5);
-    this.helicopter.rotation.y = -Math.PI/2; // Face the camera
+    this.helicopter.position.set(-4, 0, -4); // Front-left corner
+    this.helicopter.rotation.y = Math.PI / 4; // Angled towards center
     this.app.scene.add(this.helicopter);
 }
     
