@@ -5,17 +5,17 @@ import * as THREE from 'three';
  */
 class MyRock extends THREE.Object3D {
     /**
-     * @param {object} options: radius, detail, rockTexture
+     * @param {object} options: size, detail, rockTexture
      */
     constructor(options = {}) {
         super();
         this.type = 'Group';
-        const radius = options.radius || 1;
+        const size = options.size || 1;
         const detail = options.detail || 2;
         const rockTexture = options.rockTexture || null;
 
         // Rock geometry
-        const rockGeom = new THREE.IcosahedronGeometry(radius, detail);
+        const rockGeom = new THREE.BoxGeometry(size, size, size);
         let rockMat;
         if (rockTexture) {
             rockTexture.wrapS = THREE.RepeatWrapping;

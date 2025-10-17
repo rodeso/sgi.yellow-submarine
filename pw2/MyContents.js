@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MyAxis } from './MyAxis.js';
 import { MyRock } from './MyRock.js';
+import { MyBubble } from './MyBubble.js';
 
 /**
  *  This class contains the contents of out application
@@ -14,6 +15,12 @@ class MyContents  {
     constructor(app) {
         this.app = app
         this.axis = null
+
+        // clock for per-frame delta used by bubbles / animated objects
+        this._clock = new THREE.Clock(); 
+
+        // bubble holder
+        this.bubble = null
 
         // box related attributes
         this.boxMesh = null
@@ -113,9 +120,20 @@ class MyContents  {
         this.app.scene.add( this.planeMesh );
 
         // create and add a rock to the scene
-        const rock = new MyRock({ radius: 0.5, detail: 0, rockTexture: this.rockTexture });
-        rock.position.set(0, 0.5, 0);
+        const rock = new MyRock({ size: 0.5, detail: 0, rockTexture: this.rockTexture });
+        rock.position.set(1, 0.5, 0);
         this.app.scene.add(rock);
+
+        // create a bubble instance and position it
+        this.bubble = new MyBubble({
+            radius: 0.06,
+            speed: 0.6,
+            wobble: 0.03,
+            // envMap: optional env map texture if you have one
+        });
+        this.bubble.position.set(1, 0.2, 0); // starting position
+        this.app.scene.add(this.bubble);
+        
     }
     
     /**
