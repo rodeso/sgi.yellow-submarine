@@ -20,15 +20,15 @@ class MyBubble extends THREE.Object3D {
   constructor(options = {}) {
     super();
 
-    this.radius = options.radius || 0.06;
-    this.speed = options.speed || 0.6;
-    this.wobble = options.wobble || 0.03;
-    this.maxY = (typeof options.maxY === 'number') ? options.maxY : 6;
+    this.radius = options.radius || 0.05;
+    this.speed = options.speed || 0.5;
+    this.wobble = options.wobble || 0.1;
+    this.maxY = options.maxY || 5;
     this.envMap = options.envMap || null;
+    this.basePos = options.basePos || new THREE.Vector3(0, 0, 0);
 
     this._age = 0;
     this._phase = Math.random() * Math.PI * 2;
-    this._basePos = new THREE.Vector3();
 
     // geometry + material
     const geom = new THREE.SphereGeometry(this.radius, 32, 24);
@@ -68,9 +68,6 @@ class MyBubble extends THREE.Object3D {
     this.inner = new THREE.Mesh(innerGeom, innerMat);
     this.add(this.inner);
 
-    // record initial base position
-    this._basePos.copy(this.position);
-
     // alive flag (false when it reached maxY)
     this.alive = true;
   }
@@ -82,7 +79,6 @@ class MyBubble extends THREE.Object3D {
    */
   reset(basePos, opts = {}) {
     this.position.copy(basePos);
-    this._basePos.copy(basePos);
     this._age = 0;
     this._phase = (typeof opts.phase === 'number') ? opts.phase : Math.random() * Math.PI * 2;
     if (typeof opts.speed === 'number') this.speed = opts.speed;
@@ -103,11 +99,11 @@ class MyBubble extends THREE.Object3D {
     this._age += delta;
 
     // vertical rise
-    const y = this._basePos.y + this.speed * this._age;
+    const y = this.basePos.y + this.speed * this._age;
 
     // lateral wobble (sinusoidal)
-    const x = this._basePos.x + Math.sin(this._age * 2.0 + this._phase) * this.wobble;
-    const z = this._basePos.z + Math.cos(this._age * 1.4 + this._phase) * (this.wobble * 0.7);
+    const x = this.basePos.x + Math.sin(this._age * 2.0 + this._phase) * this.wobble;
+    const z = this.basePos.z + Math.cos(this._age * 1.4 + this._phase) * (this.wobble * 0.7);
 
     this.position.set(x, y, z);
 
@@ -133,9 +129,9 @@ class MyBubble extends THREE.Object3D {
 
     // check finished
     if (y >= this.maxY) {
-      this.alive = false;
+      this.reset(new THREE.Vector3(this.basePos.x, 0, this.basePos.z)); // optional: reset below scene
       // optional: remove from parent immediately
-      if (this.parent) this.parent.remove(this);
+      //if (this.parent) this.parent.remove(this);
     }
   }
 }

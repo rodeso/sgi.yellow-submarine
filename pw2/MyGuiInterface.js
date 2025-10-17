@@ -36,6 +36,12 @@ class MyGuiInterface  {
             'specular color': this.contents.specularPlaneColor,
         };
 
+        const generalFolder = this.datgui.addFolder( 'General' ); 
+        generalFolder.add(this.contents, 'wireframe').onChange( (value) => { this.contents.updateWireframe(value) } ).name("Wireframe On/Off");
+        // --- Time controls: pause/resume time-based animation ---
+        // binds directly to app.timePaused (added in MyApp)
+        generalFolder.add(this.app, 'timePaused').name('Pause Time');
+        generalFolder.open();
         // adds a folder to the gui interface for the plane
         const planeFolder = this.datgui.addFolder( 'Plane' );
         planeFolder.addColor( data, 'diffuse color' ).onChange( (value) => { this.contents.updateDiffusePlaneColor(value) } );
@@ -77,7 +83,7 @@ class MyGuiInterface  {
         spotLightFolder.add(this.contents.spotLight.target.position, 'x', -20, 20).name('target x').onChange(()=>{ this.contents.spotLightHelper.update(); });
         spotLightFolder.add(this.contents.spotLight.target.position, 'y', -20, 20).name('target y').onChange(()=>{ this.contents.spotLightHelper.update(); });
         spotLightFolder.add(this.contents.spotLight.target.position, 'z', -20, 20).name('target z').onChange(()=>{ this.contents.spotLightHelper.update(); });
-        spotLightFolder.open()
+        spotLightFolder.close()
     }
 }
 

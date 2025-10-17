@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MyAxis } from './MyAxis.js';
 import { MyRock } from './MyRock.js';
 import { MyBubble } from './MyBubble.js';
+import { MyCoral } from './MyCoral.js';
 
 /**
  *  This class contains the contents of out application
@@ -15,19 +16,27 @@ class MyContents  {
     constructor(app) {
         this.app = app
         this.axis = null
+        this.wireframe = false
 
         // clock for per-frame delta used by bubbles / animated objects
         this._clock = new THREE.Clock(); 
 
+        // multiple bubbles
+        this.bubblePool = [];           // array of MyBubble instances
+        this.maxBubbles = 200;          // pool size
+        this.initialBubbles = 6;       // spawn at init
+        this.spawnInterval = 0.25;     // seconds between spawns (if using incremental spawning)
+        this._spawnTimer = 0;
+
+        // multiple corals
+        this.coralPool = [];           // array of MyCoral instances
+        this.maxCorals = 200;          // pool size
+        this.initialCorals = 6;       // spawn at init
+        this.spawnCoralInterval = 0.25;     // seconds between spawns (if using incremental spawning)
+
         // bubble holder
         this.bubble = null
 
-        // box related attributes
-        this.boxMesh = null
-        this.boxMeshSize = 1.0
-        this.boxEnabled = false
-        this.lastBoxEnabled = null
-        this.boxDisplacement = new THREE.Vector3(0,2,0)
 
         const textureLoader = new THREE.TextureLoader();
 
@@ -37,18 +46,14 @@ class MyContents  {
         this.diffusePlaneColor = "#808080"  // Changed to pure red
         this.specularPlaneColor = "#442211"  // Warm brown for wooden floor specular highlights
         this.planeShininess = 100
-        this.wallMaterial = new THREE.MeshPhongMaterial({ color: this.diffusePlaneColor, 
-            specular: this.specularPlaneColor, emissive: "#000000", shininess: this.planeShininess, map: this.floorTexture })
-        
-        // window plane material (controlled by GUI texture settings)
-        this.windowPlaneMaterial = new THREE.MeshPhongMaterial({ 
-            color: "#ffffff", 
-            specular: this.specularPlaneColor, 
-            emissive: "#000000", 
-            shininess: this.planeShininess, 
-            map: this.windowTexture,
-            side: THREE.DoubleSide 
-        })
+
+        this.planeMaterial = new THREE.MeshPhongMaterial( {
+            color: this.diffusePlaneColor,
+            specular: this.specularPlaneColor,
+            shininess: this.planeShininess,
+            side: THREE.DoubleSide
+        } );
+
     }
     /**
      * initializes the contents
@@ -61,7 +66,6 @@ class MyContents  {
             this.axis = new MyAxis(this)
             this.app.scene.add(this.axis)
         }
-
 
         // add an ambient light
         const ambientLight = new THREE.AmbientLight(0xffffff, 0.6); // white ambient, 60% intensity
@@ -113,26 +117,107 @@ class MyContents  {
 
 
         // Create a Plane Mesh with basic material (floor/background)
-        let plane = new THREE.PlaneGeometry( 10, 10 );
-        this.planeMesh = new THREE.Mesh( plane, this.wallMaterial );
+        let plane = new THREE.PlaneGeometry( 20, 20 );
+        this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
         this.app.scene.add( this.planeMesh );
 
         // create and add a rock to the scene
         const rock = new MyRock({ size: 0.5, detail: 0, rockTexture: this.rockTexture });
-        rock.position.set(1, 0.5, 0);
+        rock.position.set(1, 0.2, 1);
         this.app.scene.add(rock);
 
+        // create an initial set of bubbles at random positions
+        for (let i = 0; i < this.initialBubbles; ++i) {
+            this.spawnRandomBubble();
+        }
+        /* old bubble
         // create a bubble instance and position it
         this.bubble = new MyBubble({
-            radius: 0.06,
-            speed: 0.6,
-            wobble: 0.03,
-            // envMap: optional env map texture if you have one
+            radius: 0.05,
+            speed: 0.5,
+            wobble: 0.1,
+            basePos: new THREE.Vector3(0, 0, 0),
         });
-        this.bubble.position.set(1, 0.2, 0); // starting position
         this.app.scene.add(this.bubble);
+        */
+
+        /* old coral
+        const coral1 = new MyCoral({ height: 2, radius: 0.1, colour: 0xff5500, coralTexture: this.coralTexture, basePos: new THREE.Vector3(0,0,0) });
+        this.app.scene.add(coral1);
+        */
+        for (let i = 0; i < this.maxCorals; ++i) {
+            this.spawnRandomCorals();
+        }
+    }
+
+    spawnRandomBubble() {
+        // choose random x,z inside floor area (approx -8..8)
+        const area = 8;
+        const x = (Math.random() * 2 - 1) * area;
+        const z = (Math.random() * 2 - 1) * area;
+        const y = Math.random() * 0.6 + 0.05; // start a bit above ground
+
+        const basePos = new THREE.Vector3(x, y, z);
+        const speed = 0.3 + Math.random() * 0.7;   // 0.3 .. 1.0
+        const wobble = 0.02 + Math.random() * 0.12; // 0.02 .. 0.14
+        const maxY = 3.5 + Math.random() * 3.0;    // 3.5 .. 6.5
+
+        if (this.bubblePool.length < this.maxBubbles) {
+            const bubble = new MyBubble({
+                radius: 0.03 + Math.random() * 0.06,
+                speed: speed,
+                wobble: wobble,
+                basePos: basePos,
+                maxY: maxY
+            });
+            // ensure internal consistency
+            bubble.position.copy(basePos);
+            if (bubble.basePos) bubble.basePos.copy(basePos);
+            if (bubble._basePos) bubble._basePos = basePos.clone();
+
+            this.bubblePool.push(bubble);
+            this.app.scene.add(bubble);
+        } else {
+            // reuse a random bubble from pool: reset it
+            const i = Math.floor(Math.random() * this.bubblePool.length);
+            const b = this.bubblePool[i];
+            b.reset(basePos, { speed: speed, wobble: wobble, maxY: maxY, phase: Math.random() * Math.PI * 2 });
+            // also ensure public basePos stays in sync
+            if (b.basePos) b.basePos.copy(basePos);
+            if (b._basePos) b._basePos.copy(basePos);
+            b.position.copy(basePos);
+            if (!b.parent) this.app.scene.add(b);
+        }
+    }
+    
+    spawnRandomCorals() {
+        // choose random x,z inside floor area (approx -8..8)
+        const area = 8;
+        const x = (Math.random() * 2 - 1) * area;
+        const z = (Math.random() * 2 - 1) * area;
+        const y = 0; // on ground
+
+        const basePos = new THREE.Vector3(x, y, z);
+        
+        if (this.coralPool.length < this.maxCorals) {
+            const coral = new MyCoral({
+                height: 1 + Math.random() * 3,
+                radius: 0.05 + Math.random() * 0.15,
+                colour: new THREE.Color(Math.random(), Math.random(), Math.random()),
+                coralTexture: this.coralTexture,
+                basePos: basePos
+            });
+            this.coralPool.push(coral);
+            this.app.scene.add(coral);
+        } else {
+            // reuse a random coral from pool: reset it
+            const i = Math.floor(Math.random() * this.coralPool.length);
+            const c = this.coralPool[i];
+            c.position.copy(basePos);
+            if (!c.parent) this.app.scene.add(c);
+        }
         
     }
     
@@ -142,7 +227,7 @@ class MyContents  {
      */
     updateDiffusePlaneColor(value) {
         this.diffusePlaneColor = value
-        this.wallMaterial.color.set(this.diffusePlaneColor)
+        this.planeMaterial.color.set(this.diffusePlaneColor)
     }
     /**
      * updates the specular plane color and the material
@@ -150,7 +235,7 @@ class MyContents  {
      */
     updateSpecularPlaneColor(value) {
         this.specularPlaneColor = value
-        this.wallMaterial.specular.set(this.specularPlaneColor)
+        this.planeMaterial.specular.set(this.specularPlaneColor)
     }
     /**
      * updates the plane shininess and the material
@@ -158,51 +243,22 @@ class MyContents  {
      */
     updatePlaneShininess(value) {
         this.planeShininess = value
-        this.wallMaterial.shininess = this.planeShininess
+        this.planeMaterial.shininess = this.planeShininess
     }
     
-    /**
-     * builds the box mesh with current parameters
-     */
-    buildBox() {
-        let boxGeometry = new THREE.BoxGeometry(this.boxMeshSize, this.boxMeshSize, this.boxMeshSize);
-        let boxMaterial = new THREE.MeshPhongMaterial({ color: 0xffff00 });
-        this.boxMesh = new THREE.Mesh(boxGeometry, boxMaterial);
-        this.boxMesh.position.copy(this.boxDisplacement);
-    }
     
-    /**
-     * rebuilds the box mesh if required
-     * this method is called from the gui interface
-     */
-    rebuildBox() {
-        // remove boxMesh if exists
-        if (this.boxMesh !== undefined && this.boxMesh !== null) {  
-            this.app.scene.remove(this.boxMesh)
-        }
-        this.buildBox();
-        this.lastBoxEnabled = null
-    }
-    
-    /**
-     * updates the box mesh if required
-     * this method is called from the render method of the app
-     * updates are trigered by boxEnabled property changes
-     */
-    updateBoxIfRequired() {
-        if (this.boxEnabled !== this.lastBoxEnabled) {
-            this.lastBoxEnabled = this.boxEnabled
-            if (this.boxEnabled) {
-                // Build the box if it doesn't exist yet
-                if (this.boxMesh === null) {
-                    this.buildBox();
-                }
-                this.app.scene.add(this.boxMesh)
-            }
-            else {
-                this.app.scene.remove(this.boxMesh)
+    updateWireframe(enabled) {
+        this.app.scene.traverse((object) => {
+        if (object.isMesh) {
+            if (Array.isArray(object.material)) {
+            object.material.forEach((mat) => {
+                mat.wireframe = enabled;
+            });
+            } else {
+                object.material.wireframe = enabled;
             }
         }
+        });
     }
 
     /**
@@ -211,17 +267,36 @@ class MyContents  {
      * 
      */
     update() {
-        // check if box mesh needs to be updated
-        this.updateBoxIfRequired()
+        // compute delta once per frame for animated objects
+        // when app.timePaused is true we pass delta = 0 so animations (bubbles, spawns, etc.) freeze
+        const delta = (this.app && this.app.timePaused) ? 0 : this._clock.getDelta();
 
-        // sets the box mesh position based on the displacement vector (only when built)
-        if (this.boxMesh) {
-            this.boxMesh.position.x = this.boxDisplacement.x
-            this.boxMesh.position.y = this.boxDisplacement.y
-            this.boxMesh.position.z = this.boxDisplacement.z
+        // update bubble animation for pool
+        for (let i = 0; i < this.bubblePool.length; ++i) {
+            const b = this.bubblePool[i];
+            if (b) b.update(delta);
         }
 
+        // spawn new bubbles over time until pool full
+        this._spawnTimer += delta;
+        if (this._spawnTimer >= this.spawnInterval) {
+            this._spawnTimer = 0;
+            if (this.bubblePool.length < this.maxBubbles) {
+                this.spawnRandomBubble();
+            } else {
+                // optionally respawn one randomly to keep variety
+                if (Math.random() < 0.25) this.spawnRandomBubble();
+            }
+        }
 
+        // update legacy single bubble if present
+        if (this.bubble) {
+            this.bubble.update(delta);
+        }
+        // update bubble animation
+        if (this.bubble) {
+            this.bubble.update(delta);
+        }
     }
 
 

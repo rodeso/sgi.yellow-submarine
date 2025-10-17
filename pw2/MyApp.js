@@ -28,7 +28,9 @@ class MyApp  {
         this.controls = null
         this.gui = null
         this.axis = null
-        this.contents == null
+        this.contents = null
+        // global time pause flag (used by contents to freeze time-based updates)
+        this.timePaused = false
     }
     /**
      * initializes the application
