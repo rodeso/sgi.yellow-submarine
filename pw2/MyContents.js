@@ -3,6 +3,7 @@ import { MyAxis } from './MyAxis.js';
 import { MyRock } from './MyRock.js';
 import { MyBubble } from './MyBubble.js';
 import { MyCoral } from './MyCoral.js';
+import { MyFish } from './MyFish.js';
 
 /**
  *  This class contains the contents of out application
@@ -33,6 +34,12 @@ class MyContents  {
         this.maxCorals = 200;          // pool size
         this.initialCorals = 6;       // spawn at init
         this.spawnCoralInterval = 0.25;     // seconds between spawns (if using incremental spawning)
+
+        // multiple fish
+        this.fishPool = [];
+        this.maxFish = 200;          // pool size
+        this.initialFish = 5;       // spawn at init
+        this.spawnFishInterval = 0.25;     // seconds between spawns (if using incremental spawning)
 
         // bubble holder
         this.bubble = null
@@ -150,6 +157,15 @@ class MyContents  {
         for (let i = 0; i < this.maxCorals; ++i) {
             this.spawnRandomCorals();
         }
+
+        // fish
+        const fish1 = new MyFish({ size:0.15, color:0x00ffcc, radius:2, speed:0.8, basePos: new THREE.Vector3(1,1,1) });
+        this.app.scene.add(fish1);
+
+        for (let i = 0; i < this.maxFish; ++i) {
+            this.spawnRandomFish();
+        }
+
     }
 
     spawnRandomBubble() {
@@ -205,7 +221,7 @@ class MyContents  {
             const coral = new MyCoral({
                 height: 1 + Math.random() * 3,
                 radius: 0.05 + Math.random() * 0.15,
-                colour: new THREE.Color(Math.random(), Math.random(), Math.random()),
+                color: new THREE.Color(Math.random(), Math.random(), Math.random()),
                 coralTexture: this.coralTexture,
                 basePos: basePos
             });
@@ -219,6 +235,25 @@ class MyContents  {
             if (!c.parent) this.app.scene.add(c);
         }
         
+    }
+
+    spawnRandomFish() {
+        // choose random x,z inside floor area (approx -8..8)
+        const area = 8;
+        const x = (Math.random() * 2 - 1) * area;
+        const z = (Math.random() * 2 - 1) * area;
+        const y = Math.random() * 2 + 0.5; // above ground
+
+        const basePos = new THREE.Vector3(x, y, z);
+        
+        const fish = new MyFish({
+            size:0.1 + Math.random() * 0.2,
+            color: new THREE.Color(Math.random(), Math.random(), Math.random()),
+            radius: 1 + Math.random() * 3,
+            speed: 0.5 + Math.random() * 1.5,
+            basePos: basePos
+        });
+        this.app.scene.add(fish);
     }
     
     /**
@@ -296,6 +331,12 @@ class MyContents  {
         // update bubble animation
         if (this.bubble) {
             this.bubble.update(delta);
+        }
+
+        // update fish animation
+        for (let i = 0; i < this.fishPool.length; ++i) {
+            const f = this.fishPool[i];
+            if (f) f.update(delta);
         }
     }
 

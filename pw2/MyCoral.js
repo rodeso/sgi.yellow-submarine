@@ -12,7 +12,7 @@ class MyCoral extends THREE.Object3D {
         this.type = 'Group';
         const height = options.height || 1;
         const radius = options.radius || 0.1;
-        const colour = options.colour || 0xffffff;
+        const color = options.color || 0xffffff;
         const detail = options.detail || 2;
         const coralTexture = options.coralTexture || null;
         const basePos = options.basePos || new THREE.Vector3(0, 0, 0);
@@ -23,7 +23,7 @@ class MyCoral extends THREE.Object3D {
         if (coralTexture) {
             coralMat = new THREE.MeshStandardMaterial({ map: coralTexture });
         } else {
-            coralMat = new THREE.MeshStandardMaterial({ color: colour });
+            coralMat = new THREE.MeshStandardMaterial({ color: color });
         }
         const coralMesh = new THREE.Mesh(coralGeom, coralMat);
         this.position.set(basePos.x, basePos.y, basePos.z);
