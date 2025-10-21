@@ -24,20 +24,20 @@ class MyContents  {
 
         // multiple bubbles
         this.bubblePool = [];           // array of MyBubble instances
-        this.maxBubbles = 200;          // pool size
-        this.initialBubbles = 6;       // spawn at init
+        this.maxBubbles = 20;          // pool size
+        this.initialBubbles = 10;       // spawn at init
         this.spawnInterval = 0.25;     // seconds between spawns (if using incremental spawning)
         this._spawnTimer = 0;
 
         // multiple corals
         this.coralPool = [];           // array of MyCoral instances
-        this.maxCorals = 200;          // pool size
+        this.maxCorals = 0;          // pool size
         this.initialCorals = 6;       // spawn at init
         this.spawnCoralInterval = 0.25;     // seconds between spawns (if using incremental spawning)
 
         // multiple fish
         this.fishPool = [];
-        this.maxFish = 200;          // pool size
+        this.maxFish = 100;          // pool size
         this.initialFish = 5;       // spawn at init
         this.spawnFishInterval = 0.25;     // seconds between spawns (if using incremental spawning)
 
@@ -157,10 +157,11 @@ class MyContents  {
         for (let i = 0; i < this.maxCorals; ++i) {
             this.spawnRandomCorals();
         }
-
+        /*
         // fish
         const fish1 = new MyFish({ size:0.15, color:0x00ffcc, radius:2, speed:0.8, basePos: new THREE.Vector3(1,1,1) });
         this.app.scene.add(fish1);
+        */
 
         for (let i = 0; i < this.maxFish; ++i) {
             this.spawnRandomFish();
@@ -245,15 +246,32 @@ class MyContents  {
         const y = Math.random() * 2 + 0.5; // above ground
 
         const basePos = new THREE.Vector3(x, y, z);
-        
+
+        // randomize overall size (scale) and derive body/tail proportions from it
+        const size = 0.06 + Math.random() * 0.30; // 0.06 .. 0.36
+        const bodyLength = Math.max(0.06, size * 0.9);
+        const bodyWidth  = Math.max(0.06, size * 0.9);
+        const bodyHeight = Math.max(0.06, size * 1.4);
+        const tailLength = Math.max(0.12, size * 2.2);
+        const tailWidth  = Math.max(0.04, size * 0.45);
+        const tailHeight = Math.max(0.06, size * 0.75);
+
         const fish = new MyFish({
-            size:0.1 + Math.random() * 0.2,
+            size: size,
             color: new THREE.Color(Math.random(), Math.random(), Math.random()),
             radius: 1 + Math.random() * 3,
             speed: 0.5 + Math.random() * 1.5,
-            basePos: basePos
+            basePos: basePos,
+            bodyLength: bodyLength,
+            bodyWidth: bodyWidth,
+            bodyHeight: bodyHeight,
+            tailLength: tailLength,
+            tailWidth: tailWidth,
+            tailHeight: tailHeight,
+            phase: Math.random() * Math.PI * 2
         });
         this.app.scene.add(fish);
+        this.fishPool.push(fish);
     }
     
     /**
@@ -336,7 +354,7 @@ class MyContents  {
         // update fish animation
         for (let i = 0; i < this.fishPool.length; ++i) {
             const f = this.fishPool[i];
-            if (f) f.update(delta);
+            //if (f) f.update(delta);
         }
     }
 
