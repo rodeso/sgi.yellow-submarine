@@ -50,55 +50,31 @@ class MyFish extends THREE.Object3D {
     this.phase = options.phase ?? Math.random() * Math.PI * 2;
     this._age = 0;
 
-    // --- Fish Body Geometry (4-sided pyramid head + 4-sided long pyramid tail) ---
-    // Diamond cross-section: top vertex, left vertex, bottom vertex, right vertex
-    // Head pyramid: nose tip + 4 diamond vertices at body base
-    // Tail pyramid: 4 diamond vertices at body base + tail tip
-    
-    const nose = [this.bodyLength/2, 0, 0]; // 0: nose tip (front)
-    
-    // Diamond base at body junction (where head meets tail)
-    const baseTop    = [-this.bodyLength/2, 0, this.bodyHeight/2];   // 1: top vertex
-    const baseLeft   = [-this.bodyLength/2, -this.bodyWidth/2, 0];   // 2: left vertex
-    const baseBottom = [-this.bodyLength/2, 0, -this.bodyHeight/2];  // 3: bottom vertex
-    const baseRight  = [-this.bodyLength/2, this.bodyWidth/2, 0];    // 4: right vertex
-    
-    const tailTip = [-this.bodyLength/2 - this.tailLength, 0, 0]; // 5: tail tip (back)
 
-    // Vertices array
-    const vertices = [
-      ...nose,        // 0
-      ...baseTop,     // 1
-      ...baseLeft,    // 2
-      ...baseBottom,  // 3
-      ...baseRight,   // 4
-      ...tailTip,     // 5
-    ];
+    // --- Fish Body Geometry: short pyramid head, long pyramid body, single triangle tail fin ---
+    // Vertices:
+    // 0: nose (front tip)
+    // 1: body top
+    // 2: body left
+    // 3: body bottom
+    // 4: body right
+    // 5: tail tip (back tip)
+    // 6: tail fin top
+    // 7: tail fin bottom
 
-    // Faces: triangles (indices)
-    // Each pyramid side is a triangle
-    const indices = [
-      // Head pyramid (4 sides connecting nose to diamond base)
-      0,1,4, // top-right face
-      0,4,3, // bottom-right face
-      0,3,2, // bottom-left face
-      0,2,1, // top-left face
-      
-      // Tail pyramid (4 sides connecting diamond base to tail tip)
-      1,5,4, // top-right face
-      4,5,3, // bottom-right face
-      3,5,2, // bottom-left face
-      2,5,1, // top-left face
-    ];
+  // Make the head less long and the fish narrower in X
+  // Make the fish taller (Y) and narrower in Z (horizontal axis)
+  const noseX = this.bodyLength;
+  const bodyX = 0;
+  const tailX = -this.bodyLength * 1.3;
+  const tailFinX = tailX - this.tailLength * 0.3;
+  // Make the body diamond much taller (Y) and much narrower (Z)
+  this.bodyHeight = options.bodyHeight ?? 0.5; // much taller
+  this.bodyWidth = options.bodyWidth ?? 0.08; // much narrower
+  // Reduce the height of the tail fin (keep as before or adjust as needed)
+  const tailFinY = this.tailLength * 0.12;
 
-    this.rotateX(Math.PI / 2); // face forward along -Z
-
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices), 3));
-    geom.setIndex(indices);
-    geom.computeVertexNormals();
-
-    const mat = new THREE.MeshStandardMaterial({
+    const material = new THREE.MeshStandardMaterial({
       color: this.color,
       metalness: 0.1,
       roughness: 0.6,
@@ -106,45 +82,94 @@ class MyFish extends THREE.Object3D {
       side: THREE.DoubleSide
     });
 
-    this.mesh = new THREE.Mesh(geom, mat);
-    this.mesh.scale.setScalar(this.size);
-    this.add(this.mesh);
+    // Prebuild geometries once and reuse them to avoid garbage/alloc churn
+    this._lowPolyGeometry = this._createLowPolyGeometry();
+    this._fullGeometry = this._createFullGeometry();
 
-    // --- Dorsal Fin (top fin) ---
-    const dorsalFinGeom = new THREE.BufferGeometry();
-    dorsalFinGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-      -this.bodyLength/4, 0, this.bodyHeight/2, // base
-      -this.bodyLength/4 - this.dorsalFinSize/2, 0, this.bodyHeight/2 + this.dorsalFinSize, // tip left
-      -this.bodyLength/4 + this.dorsalFinSize/2, 0, this.bodyHeight/2 + this.dorsalFinSize, // tip right
-    ]), 3));
-    dorsalFinGeom.setIndex([0,1,2]);
-    dorsalFinGeom.computeVertexNormals();
-    const dorsalFinMat = new THREE.MeshStandardMaterial({ color: this.finColor, flatShading: true, side: THREE.DoubleSide });
-    this.dorsalFin = new THREE.Mesh(dorsalFinGeom, dorsalFinMat);
-    this.dorsalFin.scale.setScalar(this.size);
-    this.add(this.dorsalFin);
+  // Create mesh instances for LOD levels (share material)
+  this._fullMesh = new THREE.Mesh(this._fullGeometry, material);
+  this._lowMesh = new THREE.Mesh(this._lowPolyGeometry, material);
+  // Mark children with a LOD tag for robust counting
+  this._fullMesh.userData.lod = 'full';
+  this._lowMesh.userData.lod = 'low';
+  // Scale child meshes; do NOT scale the LOD object itself (that affects distance tests)
+  this._fullMesh.scale.setScalar(this.size);
+  this._lowMesh.scale.setScalar(this.size);
 
-    // --- Belly Fins (left/right) ---
-    const bellyFinGeom = new THREE.BufferGeometry();
-    bellyFinGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-      -this.bodyLength/4, -this.bodyWidth/2, 0, // base at left vertex
-      -this.bodyLength/4 - this.bellyFinSize/2, -this.bodyWidth/2 - this.bellyFinSize, 0, // tip back
-      -this.bodyLength/4 + this.bellyFinSize/2, -this.bodyWidth/2 - this.bellyFinSize, 0, // tip front
-    ]), 3));
-    bellyFinGeom.setIndex([0,1,2]);
-    bellyFinGeom.computeVertexNormals();
-    const bellyFinMat = new THREE.MeshStandardMaterial({ color: this.finColor, flatShading: true, side: THREE.DoubleSide });
-    this.bellyFinL = new THREE.Mesh(bellyFinGeom, bellyFinMat);
-    this.bellyFinL.scale.setScalar(this.size);
-    this.add(this.bellyFinL);
+  // Build LOD and add levels. Distance threshold configurable via options.lodDistance
+  this.lodDistance = options.lodDistance ?? 5;
+  this.lod = new THREE.LOD();
+  this.lod.addLevel(this._fullMesh, 0);
+  this.lod.addLevel(this._lowMesh, this.lodDistance);
+  this.add(this.lod);
 
-    // Mirror for right belly fin
-    this.bellyFinR = this.bellyFinL.clone();
-    this.bellyFinR.position.y = this.bodyWidth * this.size; // mirror to right side
-    this.add(this.bellyFinR);
+  // Convenience reference to currently visible mesh (initially full)
+  this.mesh = this._fullMesh;
+
 
     // initialize position
     this._updatePositionAndOrientation(0);
+  }
+
+  // Build and return a low-poly BufferGeometry (6 vertices)
+  _createLowPolyGeometry() {
+    const noseX = this.bodyLength;
+    const tailX = -this.bodyLength * 1.3;
+    const tailFinX = tailX - this.tailLength * 0.3;
+    const tailFinY = this.tailLength * 0.12;
+    const positions = [
+      noseX, 0, 0,    // 0: nose
+      tailX, 0, 0,    // 1: tail
+      0, this.bodyHeight/2, 0,     // 2: top
+      0, -this.bodyHeight/2, 0,    // 3: bottom
+      tailFinX, tailFinY, 0,       // 4: fin top
+      tailFinX, -tailFinY, 0       // 5: fin bottom
+    ];
+    const indices = [
+      0,2,1, // nose, top, tail
+      0,1,3, // nose, tail, bottom
+      1,4,5  // tail, fin top, fin bottom
+    ];
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
+
+  // Build and return the full BufferGeometry (8 vertices)
+  _createFullGeometry() {
+    const noseX = this.bodyLength;
+    const bodyX = 0;
+    const tailX = -this.bodyLength * 1.3;
+    const tailFinX = tailX - this.tailLength * 0.3;
+    const tailFinY = this.tailLength * 0.12;
+    const positions = [
+      noseX, 0, 0, // 0
+      bodyX, this.bodyHeight/2, 0,   // 1: top (Y up)
+      bodyX, 0, -this.bodyWidth/2,   // 2: left (Z back)
+      bodyX, -this.bodyHeight/2, 0,  // 3: bottom (Y down)
+      bodyX, 0, this.bodyWidth/2,    // 4: right (Z front)
+      tailX, 0, 0,                   // 5
+      tailFinX,  tailFinY, 0,        // 6: upper
+      tailFinX, -tailFinY, 0         // 7: lower
+    ];
+    const indices = [
+      0,1,4, // nose, top, right
+      0,4,3, // nose, right, bottom
+      0,3,2, // nose, bottom, left
+      0,2,1, // nose, left, top
+      1,5,4, // top, tail, right
+      4,5,3, // right, tail, bottom
+      3,5,2, // bottom, tail, left
+      2,5,1, // left, tail, top
+      5,6,7  // tail fin
+    ];
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
   }
 
   setOrbit(center, radius, speed, phase, height) {
@@ -158,25 +183,40 @@ class MyFish extends THREE.Object3D {
     this._updatePositionAndOrientation(0);
   }
 
+
   _updatePositionAndOrientation(age) {
-    const a = this.phase + this.speed * age;
-    const x = this.center.x + this.radius * Math.cos(a);
-    const z = this.center.z + this.radius * Math.sin(a);
-    const y = this.center.y + this.height + Math.sin(age * 2 + this.phase) * (this.size * 0.15);
+    var a = this.phase + this.speed * age;
+    var x = this.center.x + this.radius * Math.cos(a);
+    var z = this.center.z + this.radius * Math.sin(a);
+    var y = this.center.y + this.height + Math.sin(age * 2 + this.phase) * (this.size * 0.15);
 
     this.position.set(x, y, z);
 
-    const vx = -this.radius * Math.sin(a) * this.speed;
-    const vz =  this.radius * Math.cos(a) * this.speed;
-    const yaw = Math.atan2(vx, vz);
+    var vx = -this.radius * Math.sin(a) * this.speed;
+    var vz =  this.radius * Math.cos(a) * this.speed;
+    var yaw = Math.atan2(vx, vz);
     this.rotation.set(0, yaw, 0);
   }
 
   update(delta) {
-    this._age += delta;
-    this._updatePositionAndOrientation(this._age);
-    this.rotation.x = Math.sin(this._age * 3 + this.phase) * 0.08;
-    this.rotation.z = Math.cos(this._age * 1.5 + this.phase) * 0.04;
+    // Animation and LOD update (only if not paused)
+    if (!this.app || !this.app.timePaused) {
+      this._age += delta;
+      this._updatePositionAndOrientation(this._age);
+      this.rotation.x = Math.sin(this._age * 3 + this.phase) * 0.08;
+      this.rotation.z = Math.cos(this._age * 1.5 + this.phase) * 0.04;
+      // Update LOD levels using THREE.LOD - only when animation enabled
+      if (this.app && this.app.camera && this.lod) {
+        this.lod.update(this.app.camera);
+        // Update convenience reference to the currently visible child and mark active
+        const visible = this.lod.children.find(c => c.visible);
+        if (visible) {
+          this.mesh = visible;
+          // mark active on visible child and clear on others
+          this.lod.children.forEach(c => c.userData._active = (c === visible));
+        }
+      }
+    }
     // Fins can be animated here later
   }
 }

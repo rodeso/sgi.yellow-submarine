@@ -22,6 +22,8 @@ class MyApp  {
         this.lastCameraName = null
         this.cameras = []
         this.frustumSize = 20
+    // alias to the currently active camera (some modules use app.camera)
+    this.camera = null
 
         // other attributes
         this.renderer = null
@@ -92,6 +94,8 @@ class MyApp  {
     setActiveCamera(cameraName) {   
         this.activeCameraName = cameraName
         this.activeCamera = this.cameras[this.activeCameraName]
+        // keep alias in sync
+        this.camera = this.activeCamera
     }
 
     /**
@@ -122,6 +126,8 @@ class MyApp  {
             else {
                 this.controls.object = this.activeCamera
             }
+            // keep alias updated whenever active camera changes
+            this.camera = this.activeCamera
         }
     }
 

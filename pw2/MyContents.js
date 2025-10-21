@@ -19,6 +19,12 @@ class MyContents  {
         this.axis = null
         this.wireframe = false
 
+        // logging throttle for debug output (seconds)
+        this._logTimer = 0;
+        this._logInterval = 0.5;
+    // track real time for logging so logs can appear even when animations are paused
+    this._lastLogTime = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+
         // clock for per-frame delta used by bubbles / animated objects
         this._clock = new THREE.Clock(); 
 
@@ -166,6 +172,8 @@ class MyContents  {
         for (let i = 0; i < this.maxFish; ++i) {
             this.spawnRandomFish();
         }
+
+        console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
 
     }
 
@@ -352,9 +360,33 @@ class MyContents  {
         }
 
         // update fish animation
+        let lowPolyCount = 0;
+        let fullCount = 0;
         for (let i = 0; i < this.fishPool.length; ++i) {
             const f = this.fishPool[i];
-            //if (f) f.update(delta);
+            if (f) f.update(delta);
+            // Prefer to read LOD tag from visible LOD child if present
+            let lodTag = null;
+            if (f && f.lod && Array.isArray(f.lod.children) && f.lod.children.length > 0) {
+                const visibleChild = f.lod.children.find(c => c.visible || c.userData._active);
+                if (visibleChild && visibleChild.userData && visibleChild.userData.lod) {
+                    lodTag = visibleChild.userData.lod;
+                }
+            }
+            // Fallback to convenience mesh userData
+            if (lodTag === null && f && f.mesh && f.mesh.userData && f.mesh.userData.lod) {
+                lodTag = f.mesh.userData.lod;
+            }
+            if (lodTag === 'low') lowPolyCount++;
+            else if (lodTag === 'full') fullCount++;
+        }
+        // Throttle logging to once every _logInterval seconds using wall-clock time so logs still appear when paused
+        const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+        if ((now - this._lastLogTime) / 1000 >= this._logInterval) {
+            this._lastLogTime = now;
+            const total = lowPolyCount + fullCount;
+            // Short throttled summary for normal runs (verbose sample was for debugging and is removed)
+            console.log(`Fish LOD summary — total: ${total}, low-poly: ${lowPolyCount}, full: ${fullCount}`);
         }
     }
 
