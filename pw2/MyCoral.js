@@ -1,0 +1,288 @@
+// MyCoral.js
+import * as THREE from 'three';
+
+export class MyCoral extends THREE.Group {
+    /**
+     * Accepts either:
+     *   new MyCoral(5)
+     * or
+     *   new MyCoral({ size:0.5, complexity:6, color:0xff8866 })
+     */
+    constructor(opts = {}) {
+        super();
+
+        // normalize arguments
+        if (typeof opts === 'number') {
+            opts = { complexity: opts };
+        }
+
+        const {
+            size = 5.0,
+            complexity = 5,
+            color = 0xff8866
+        } = opts;
+
+        // store public properties if needed later
+        this.userData.size = size;
+        this.userData.complexity = complexity;
+        this.userData.color = color;
+
+        // Build the coral geometry and add it as children of this Group
+        const coralGroup = this._buildCoralMesh(complexity, size, color);
+        this.add(coralGroup);
+
+        // Small uniform scale so MyContents' additional scaling still works
+        // (the original representation used group.scale.setScalar(0.4))
+        // We keep it near 1 and let MyContents apply its own scale.
+    }
+
+    chooseNextRule(options) {
+        const total = options.reduce((sum, o) => sum + o.prob, 0);
+        let r = Math.random() * total;
+        for (const o of options) {
+            r -= o.prob;
+            if (r <= 0) return o.rule;
+        }
+        return options[options.length - 1].rule;
+    }
+
+    _buildCoralMesh(iterations, globalSize, hexColor) {
+        // Adapted L-system turtle-to-instanced-mesh pipeline from your original code,
+        // but wrapped to create a THREE.Group which can be added directly.
+
+        // Parameters (tweakable)
+        const baseAngle = 25 * THREE.MathUtils.DEG2RAD;
+        const variableAngle = 12 * THREE.MathUtils.DEG2RAD;
+        const lengthFactor = 0.80;
+        const BASE_RADIUS = 0.4 * globalSize;
+        const thicknessFactor = 0.6;
+        const MIN_BRANCH_LENGTH = 0.035 * globalSize;
+
+        // Rules (same style as before)
+        const rules = {
+            'X': 'F&[+X]F[-X]^X',
+            'F': 'FF'
+        };
+
+        const stochasticRules = {
+            'X': [
+                { prob: 0.10, rule: 'F[+X][-X][&X]^X' },
+                { prob: 0.05, rule: '+F[+X][-X][&X]^X' },
+                { prob: 0.40, rule: '[+X][+X][-X]X' },
+                { prob: 0.10, rule: '[&X]^X' },
+                { prob: 0.10, rule: '[&X]&X' },
+                { prob: 0.15, rule: '[+X]FX' },
+                { prob: 0.025, rule: '&F' },
+                { prob: 0.025, rule: '^F' }
+            ],
+            'F': [
+                { prob: 0.85, rule: 'F' },
+                { prob: 0.15, rule: 'FF' }
+            ]
+        };
+
+        // Expand L-system
+        let current = 'X';
+        for (let it = 0; it < Math.max(1, iterations); it++) {
+            let next = '';
+            for (const ch of current) {
+                if (stochasticRules[ch]) next += this.chooseNextRule(stochasticRules[ch]);
+                else if (rules[ch]) next += rules[ch];
+                else next += ch;
+            }
+            current = next;
+        }
+
+        // Turtle state
+        const stack = [];
+        let turtle = {
+            position: new THREE.Vector3(0, 0, 0),
+            quaternion: new THREE.Quaternion()
+        };
+
+        let branchLength = 0.15 * globalSize;
+        let currentRadius = BASE_RADIUS * thicknessFactor;
+
+        const axisX = new THREE.Vector3(1, 0, 0);
+        const axisY = new THREE.Vector3(0, 1, 0);
+        const axisZ = new THREE.Vector3(0, 0, 1);
+        const q = new THREE.Quaternion();
+
+        const randomAngle = (base) => base + (Math.random() * 2 - 1) * variableAngle;
+
+        const branchMatrices = [];
+        const leafCandidates = [];
+        const leafMatrices = [];
+
+        // Interpret the string
+        for (let i = 0; i < current.length; i++) {
+            const ch = current[i];
+
+            switch (ch) {
+                case 'F': {
+                    // collapse runs of F
+                    let run = 1;
+                    while (i + run < current.length && current[i + run] === 'F') run++;
+
+                    const startPos = turtle.position.clone();
+                    const forward = new THREE.Vector3(0, 1, 0)
+                        .applyQuaternion(turtle.quaternion)
+                        .multiplyScalar(branchLength * run);
+                    turtle.position.add(forward);
+
+                    // prune leaf candidates that are at startPos
+                    const EPS = 1e-4;
+                    for (let k = leafCandidates.length - 1; k >= 0; k--) {
+                        if (leafCandidates[k].position.distanceTo(startPos) <= EPS) {
+                            leafCandidates.splice(k, 1);
+                        }
+                    }
+
+                    const segLen = branchLength * run;
+                    if (segLen >= MIN_BRANCH_LENGTH) {
+                        const m = new THREE.Matrix4();
+                        const orientation = new THREE.Quaternion().setFromUnitVectors(axisY, forward.clone().normalize());
+                        const radius = currentRadius;
+                        const scale = new THREE.Vector3(radius, segLen, radius);
+                        m.compose(startPos, orientation, scale);
+                        branchMatrices.push(m);
+                    }
+
+                    i += run - 1;
+                    break;
+                }
+
+                case 'X': {
+                    // treat as potential leaf/tip
+                    // leafCandidates.push({
+                    //     position: turtle.position.clone(),
+                    //     quaternion: turtle.quaternion.clone()
+                    // });
+                    break;
+                }
+
+                case '+':
+                    turtle.quaternion.multiply(q.setFromAxisAngle(axisZ, randomAngle(baseAngle)));
+                    break;
+                case '-':
+                    turtle.quaternion.multiply(q.setFromAxisAngle(axisZ, -randomAngle(baseAngle)));
+                    break;
+                case '&':
+                    turtle.quaternion.multiply(q.setFromAxisAngle(axisX, randomAngle(baseAngle)));
+                    break;
+                case '^':
+                    turtle.quaternion.multiply(q.setFromAxisAngle(axisX, -randomAngle(baseAngle)));
+                    break;
+                case '[':
+                    stack.push({
+                        position: turtle.position.clone(),
+                        quaternion: turtle.quaternion.clone(),
+                        length: branchLength,
+                        radius: currentRadius
+                    });
+                    branchLength *= lengthFactor;
+                    currentRadius *= lengthFactor;
+                    break;
+                case ']': {
+                    const state = stack.pop();
+                    if (!state) break;
+                    const EPS = 1e-5;
+                    const samePos = state.position.distanceTo(turtle.position) <= EPS;
+                    const quatDot = Math.abs(state.quaternion.dot(turtle.quaternion));
+                    const sameQuat = quatDot >= 1 - 1e-6;
+                    if (!samePos || !sameQuat) {
+                        turtle.position = state.position;
+                        turtle.quaternion = state.quaternion;
+                    }
+                    branchLength = state.length;
+                    if (state.radius !== undefined) currentRadius = state.radius;
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+
+        // Convert leaves
+        for (const c of leafCandidates) {
+            const lm = new THREE.Matrix4();
+            lm.compose(c.position, c.quaternion, new THREE.Vector3(1, 1, 1).multiplyScalar(globalSize * 0.25));
+            leafMatrices.push(lm);
+        }
+
+        // Build Group with instanced meshes
+        const g = new THREE.Group();
+
+        // Branch instanced mesh
+        const branchGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 8);
+        branchGeo.translate(0, 0.5, 0);
+        const branchMat = new THREE.MeshStandardMaterial({
+            color: 0x8B4513,
+            metalness: 0.1,
+            roughness: 0.8
+        });
+        const branchInst = new THREE.InstancedMesh(branchGeo, branchMat, Math.max(1, branchMatrices.length));
+        branchInst.name = 'branches';
+        for (let i = 0; i < branchMatrices.length; i++) {
+            branchInst.setMatrixAt(i, branchMatrices[i]);
+        }
+        branchInst.instanceMatrix.needsUpdate = true;
+        g.add(branchInst);
+
+        // Leaves instanced mesh (if any)
+        if (leafMatrices.length > 0) {
+            const leafGeo = new THREE.IcosahedronGeometry(0.2 * globalSize, 0);
+            const leafMat = new THREE.MeshStandardMaterial({
+                color: hexColor,
+                metalness: 0,
+                roughness: 0.8
+            });
+            const leafInst = new THREE.InstancedMesh(leafGeo, leafMat, leafMatrices.length);
+            leafInst.name = 'leaves';
+            for (let i = 0; i < leafMatrices.length; i++) {
+                leafInst.setMatrixAt(i, leafMatrices[i]);
+            }
+            leafInst.instanceMatrix.needsUpdate = true;
+            g.add(leafInst);
+        }
+
+        // final adjustments to match previous placement expectations
+        // scale down slightly so multiple corals look good on the plane (your MyContents also used 0.2-1 sizes)
+        g.scale.setScalar(0.4 * globalSize);
+        // lower so anchored to plane roughly the same as before
+        g.position.y = 0;
+
+        return g;
+    }
+
+    // Optional helpers (compatibility with your original API)
+    getStatistics() {
+        const branches = this.children.find(c => c.name === 'branches');
+        const leaves = this.children.find(c => c.name === 'leaves');
+        let s = '';
+        if (branches) s += `Branches: ${branches.count ?? 0}\n`;
+        if (leaves) s += `Leaves: ${leaves.count ?? 0}\n`;
+        return s;
+    }
+
+    applyShading(style) {
+        const wire = style === 'wireframe';
+        this.traverse(obj => {
+            if (obj.isMesh && obj.material && 'wireframe' in obj.material) {
+                obj.material.wireframe = wire;
+            }
+        });
+    }
+
+    dispose() {
+        this.traverse(obj => {
+            if (obj.geometry) obj.geometry.dispose();
+            if (obj.material) {
+                if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+                else obj.material.dispose();
+            }
+        });
+    }
+}
+
+export default MyCoral;

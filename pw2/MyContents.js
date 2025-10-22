@@ -3,6 +3,7 @@ import { MyAxis } from './MyAxis.js';
 import { MyRock } from './MyRock.js';
 import { MyBubble } from './MyBubble.js';
 import { MyFish } from './MyFish.js';
+import { MyCoral } from './MyCoral.js';
 
 /**
  *  This class contains the contents of out application
@@ -133,6 +134,20 @@ class MyContents  {
         const rock = new MyRock({ size: 0.5, detail: 0, rockTexture: this.rockTexture });
         rock.position.set(1, 0.2, 1);
         this.app.scene.add(rock);
+
+        // spawn a few procedural corals
+        const coralCount = 20;
+        for (let c = 0; c < coralCount; c++) {
+            const cx = (Math.random() * 2 - 1) * 6;
+            const cz = (Math.random() * 2 - 1) * 6;
+            const cy = 0; // sit on plane
+            const size = 1 + Math.random() * 1.0;
+            const complexity = 5 + Math.floor(Math.random() * 6); // 5..10
+            const color = new THREE.Color().setHSL(0.02 + Math.random() * 0.25, 0.6, 0.5);
+            const coral = new MyCoral({ size: size, complexity: complexity, color: color.getHex() });
+            coral.position.set(cx, cy, cz);
+            this.app.scene.add(coral);
+        }
 
         // create an initial set of bubbles at random positions
         for (let i = 0; i < this.initialBubbles; ++i) {
