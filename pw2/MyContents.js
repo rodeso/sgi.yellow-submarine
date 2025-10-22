@@ -19,6 +19,13 @@ class MyContents  {
         this.axis = null
         this.wireframe = false
 
+        // Scene graph groups for organization
+        this.terrainGroup = new THREE.Group();
+        this.rocksGroup = new THREE.Group();
+        this.coralsGroup = new THREE.Group();
+        this.fishGroup = new THREE.Group();
+        this.bubblesGroup = new THREE.Group();
+
         // logging throttle for debug output (seconds)
         this._logTimer = 0;
         this._logInterval = 0.5;
@@ -128,12 +135,20 @@ class MyContents  {
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
-        this.app.scene.add( this.planeMesh );
+    // add plane to terrain group so it's organized
+    this.terrainGroup.add(this.planeMesh);
+    this.app.scene.add(this.terrainGroup);
+
+    // add other groups to scene
+    this.app.scene.add(this.rocksGroup);
+    this.app.scene.add(this.coralsGroup);
+    this.app.scene.add(this.fishGroup);
+    this.app.scene.add(this.bubblesGroup);
 
         // create and add a rock to the scene
         const rock = new MyRock({ size: 0.5, detail: 0, rockTexture: this.rockTexture });
         rock.position.set(1, 0.2, 1);
-        this.app.scene.add(rock);
+    this.rocksGroup.add(rock);
 
         // spawn a few procedural corals
         const coralCount = 20;
@@ -146,7 +161,7 @@ class MyContents  {
             const color = new THREE.Color().setHSL(0.02 + Math.random() * 0.25, 0.6, 0.5);
             const coral = new MyCoral({ size: size, complexity: complexity, color: color.getHex() });
             coral.position.set(cx, cy, cz);
-            this.app.scene.add(coral);
+            this.coralsGroup.add(coral);
         }
 
         // create an initial set of bubbles at random positions
@@ -204,7 +219,7 @@ class MyContents  {
             if (bubble._basePos) bubble._basePos = basePos.clone();
 
             this.bubblePool.push(bubble);
-            this.app.scene.add(bubble);
+            this.bubblesGroup.add(bubble);
         } else {
             // reuse a random bubble from pool: reset it
             const i = Math.floor(Math.random() * this.bubblePool.length);
@@ -250,8 +265,8 @@ class MyContents  {
             tailHeight: tailHeight,
             phase: Math.random() * Math.PI * 2
         });
-        this.app.scene.add(fish);
-        this.fishPool.push(fish);
+    this.fishGroup.add(fish);
+    this.fishPool.push(fish);
     }
     
     /**
