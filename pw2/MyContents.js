@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { MyAxis } from './MyAxis.js';
 import { MyRock } from './MyRock.js';
 import { MyBubble } from './MyBubble.js';
-import { MyCoral } from './MyCoral.js';
 import { MyFish } from './MyFish.js';
 
 /**
@@ -34,12 +33,6 @@ class MyContents  {
         this.initialBubbles = 10;       // spawn at init
         this.spawnInterval = 0.25;     // seconds between spawns (if using incremental spawning)
         this._spawnTimer = 0;
-
-        // multiple corals
-        this.coralPool = [];           // array of MyCoral instances
-        this.maxCorals = 0;          // pool size
-        this.initialCorals = 6;       // spawn at init
-        this.spawnCoralInterval = 0.25;     // seconds between spawns (if using incremental spawning)
 
         // multiple fish
         this.fishPool = [];
@@ -156,13 +149,6 @@ class MyContents  {
         this.app.scene.add(this.bubble);
         */
 
-        /* old coral
-        const coral1 = new MyCoral({ height: 2, radius: 0.1, colour: 0xff5500, coralTexture: this.coralTexture, basePos: new THREE.Vector3(0,0,0) });
-        this.app.scene.add(coral1);
-        */
-        for (let i = 0; i < this.maxCorals; ++i) {
-            this.spawnRandomCorals();
-        }
         /*
         // fish
         const fish1 = new MyFish({ size:0.15, color:0x00ffcc, radius:2, speed:0.8, basePos: new THREE.Vector3(1,1,1) });
@@ -215,35 +201,6 @@ class MyContents  {
             b.position.copy(basePos);
             if (!b.parent) this.app.scene.add(b);
         }
-    }
-    
-    spawnRandomCorals() {
-        // choose random x,z inside floor area (approx -8..8)
-        const area = 8;
-        const x = (Math.random() * 2 - 1) * area;
-        const z = (Math.random() * 2 - 1) * area;
-        const y = 0; // on ground
-
-        const basePos = new THREE.Vector3(x, y, z);
-        
-        if (this.coralPool.length < this.maxCorals) {
-            const coral = new MyCoral({
-                height: 1 + Math.random() * 3,
-                radius: 0.05 + Math.random() * 0.15,
-                color: new THREE.Color(Math.random(), Math.random(), Math.random()),
-                coralTexture: this.coralTexture,
-                basePos: basePos
-            });
-            this.coralPool.push(coral);
-            this.app.scene.add(coral);
-        } else {
-            // reuse a random coral from pool: reset it
-            const i = Math.floor(Math.random() * this.coralPool.length);
-            const c = this.coralPool[i];
-            c.position.copy(basePos);
-            if (!c.parent) this.app.scene.add(c);
-        }
-        
     }
 
     spawnRandomFish() {

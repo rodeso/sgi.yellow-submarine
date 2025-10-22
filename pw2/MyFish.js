@@ -201,18 +201,15 @@ class MyFish extends THREE.Object3D {
   update(delta) {
     // Animation and LOD update (only if not paused)
     if (!this.app || !this.app.timePaused) {
+      // Animation is disabled (forbidden). We keep LOD switching active.
       this._age += delta;
-      this._updatePositionAndOrientation(this._age);
-      this.rotation.x = Math.sin(this._age * 3 + this.phase) * 0.08;
-      this.rotation.z = Math.cos(this._age * 1.5 + this.phase) * 0.04;
-      // Update LOD levels using THREE.LOD - only when animation enabled
+      // Do NOT update position/orientation or fin animations.
+      // Only update LOD levels so low/high poly meshes swap correctly with camera distance.
       if (this.app && this.app.camera && this.lod) {
         this.lod.update(this.app.camera);
-        // Update convenience reference to the currently visible child and mark active
         const visible = this.lod.children.find(c => c.visible);
         if (visible) {
           this.mesh = visible;
-          // mark active on visible child and clear on others
           this.lod.children.forEach(c => c.userData._active = (c === visible));
         }
       }
