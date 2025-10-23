@@ -156,7 +156,7 @@ class MyContents  {
             const cx = (Math.random() * 2 - 1) * 6;
             const cz = (Math.random() * 2 - 1) * 6;
             const cy = 0; // sit on plane
-            const size = 1 + Math.random() * 1.0;
+            const size = 1.2 + Math.random() * 1.0;
             const complexity = 5 + Math.floor(Math.random() * 6); // 5..10
             const color = new THREE.Color().setHSL(0.02 + Math.random() * 0.25, 0.6, 0.5);
             const coral = new MyCoral({ size: size, complexity: complexity, color: color.getHex() });
