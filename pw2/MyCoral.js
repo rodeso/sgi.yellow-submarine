@@ -27,9 +27,11 @@ export class MyCoral extends THREE.Group {
         this.userData.complexity = complexity;
         this.userData.color = color;
 
-        // Build the coral geometry and add it as children of this Group
-        const coralGroup = this._buildCoralMesh(complexity, size, color);
-        this.add(coralGroup);
+        this.lod = new THREE.LOD();
+        this.lod.addLevel(this.buildCoralMesh(complexity,size, color), 0);
+        this.lod.addLevel(this.buildCoralMesh(Math.max(complexity-2, 2),size, color), 10);
+        this.lod.addLevel(this.buildCylinderMesh(size, color), 15)
+        this.add(this.lod);
 
         // Small uniform scale so MyContents' additional scaling still works
         // (the original representation used group.scale.setScalar(0.4))
@@ -46,7 +48,7 @@ export class MyCoral extends THREE.Group {
         return options[options.length - 1].rule;
     }
 
-    _buildCoralMesh(iterations, globalSize, hexColor) {
+    buildCoralMesh(iterations, globalSize, hexColor) {
         // Adapted L-system turtle-to-instanced-mesh pipeline from your original code,
         // but wrapped to create a THREE.Group which can be added directly.
 
@@ -217,7 +219,7 @@ export class MyCoral extends THREE.Group {
         const branchGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 8);
         branchGeo.translate(0, 0.5, 0);
         const branchMat = new THREE.MeshStandardMaterial({
-            color: 0x8B4513,
+            color: hexColor,
             metalness: 0.1,
             roughness: 0.8
         });
@@ -255,6 +257,32 @@ export class MyCoral extends THREE.Group {
         return g;
     }
 
+    buildCylinderMesh(globalSize, hexColor) {
+        // Create a simple cylinder to represent distant coral
+        const group = new THREE.Group();
+        
+        const height = 0.6 * globalSize;
+        const radius = 0.1 * globalSize;
+        
+        const cylinderGeo = new THREE.CylinderGeometry(radius, radius * 0.8, height, 8);
+        cylinderGeo.translate(0, height / 2, 0); // Position base at origin
+        
+        const cylinderMat = new THREE.MeshStandardMaterial({
+            color: hexColor,
+            metalness: 0.1,
+            roughness: 0.8
+        });
+        
+        const cylinderMesh = new THREE.Mesh(cylinderGeo, cylinderMat);
+        group.add(cylinderMesh);
+        
+        // Match the scaling applied to the full coral mesh
+        group.scale.setScalar(0.4 * globalSize);
+        group.position.y = 0;
+        
+        return group;
+    }
+
     // Optional helpers (compatibility with your original API)
     getStatistics() {
         const branches = this.children.find(c => c.name === 'branches');
@@ -282,6 +310,12 @@ export class MyCoral extends THREE.Group {
                 else obj.material.dispose();
             }
         });
+    }
+
+    update(camera) {
+        if (this.lod && camera) {
+            this.lod.update(camera);
+        }
     }
 }
 

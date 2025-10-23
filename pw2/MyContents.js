@@ -341,10 +341,6 @@ class MyContents  {
         if (this.bubble) {
             this.bubble.update(delta);
         }
-        // update bubble animation
-        if (this.bubble) {
-            this.bubble.update(delta);
-        }
 
         // update fish animation
         let lowPolyCount = 0;

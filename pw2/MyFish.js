@@ -1,5 +1,21 @@
 import * as THREE from 'three';
 
+/**
+ * MyFish: customizable fish with 4-sided pyramid head, long 4-sided pyramid tail, and animated fins.
+ *
+ * options:
+ *  - bodyLength: main body length (default 0.15)
+ *  - bodyWidth: body width (default 0.15)
+ *  - bodyHeight: body height (default 0.25)
+ *  - tailLength: tail length (default 0.6)
+ *  - tailWidth: tail base width (default 0.08)
+ *  - tailHeight: tail base height (default 0.15)
+ *  - color: body color (default 0xff6666)
+ *  - finColor: fin color (default: body color * 0.8)
+ *  - dorsalFinSize: dorsal fin size (default 0.13)
+ *  - bellyFinSize: belly fin size (default 0.09)
+ *  - ...orbit options as before...
+ */
 class MyFish extends THREE.Object3D {
   constructor(options = {}) {
     super();
@@ -46,9 +62,17 @@ class MyFish extends THREE.Object3D {
     // 6: tail fin top
     // 7: tail fin bottom
 
-
+  // Make the head less long and the fish narrower in X
+  // Make the fish taller (Y) and narrower in Z (horizontal axis)
+  const noseX = this.bodyLength;
+  const bodyX = 0;
+  const tailX = -this.bodyLength * 1.3;
+  const tailFinX = tailX - this.tailLength * 0.3;
+  // Make the body diamond much taller (Y) and much narrower (Z)
   this.bodyHeight = options.bodyHeight ?? 0.5; // much taller
   this.bodyWidth = options.bodyWidth ?? 0.08; // much narrower
+  // Reduce the height of the tail fin (keep as before or adjust as needed)
+  const tailFinY = this.tailLength * 0.12;
 
     const material = new THREE.MeshStandardMaterial({
       color: this.color,
@@ -58,26 +82,55 @@ class MyFish extends THREE.Object3D {
       side: THREE.DoubleSide
     });
 
-    // Create mesh instances for LOD levels (share material)
-    this.fullMesh = new THREE.Mesh(this.createFullGeometry(), material);
-    this.triangleMesh = new THREE.Mesh(this.createTriangleGeometry(), material)
-    // Mark children with a LOD tag for robust counting
-    this.fullMesh.userData.lod = 'full';
-    // Scale child meshes; do NOT scale the LOD object itself (that affects distance tests)
-    this.fullMesh.scale.setScalar(this.size);
+  // Create mesh instances for LOD levels (share material)
+  this._fullMesh = new THREE.Mesh(this.createFullGeometry(), material);
+  this._lowMesh = new THREE.Mesh(this.createLowPolyGeometry(), material);
+  // Mark children with a LOD tag for robust counting
+  this._fullMesh.userData.lod = 'full';
+  this._lowMesh.userData.lod = 'low';
+  // Scale child meshes; do NOT scale the LOD object itself (that affects distance tests)
+  this._fullMesh.scale.setScalar(this.size);
+  this._lowMesh.scale.setScalar(this.size);
 
-    // Build LOD and add levels. Distance threshold configurable via options.lodDistance
-    this.lodDistance = options.lodDistance ?? 5;
-    this.lod = new THREE.LOD();
-    this.lod.addLevel(this.fullMesh, 0);
-    this.lod.addLevel(this.triangleMesh, this.lodDistance);
-    this.add(this.lod);
+  // Build LOD and add levels. Distance threshold configurable via options.lodDistance
+  this.lodDistance = options.lodDistance ?? 5;
+  this.lod = new THREE.LOD();
+  this.lod.addLevel(this._fullMesh, 0);
+  this.lod.addLevel(this._lowMesh, 15);
+  this.add(this.lod);
 
-    // Convenience reference to currently visible mesh (initially full)
-    this.mesh = this.fullMesh;
+  // Convenience reference to currently visible mesh (initially full)
+  this.mesh = this._fullMesh;
+
 
     // initialize position
     this._updatePositionAndOrientation(0);
+  }
+
+  // Build and return a low-poly BufferGeometry (6 vertices)
+  createLowPolyGeometry() {
+    const noseX = this.bodyLength;
+    const tailX = -this.bodyLength * 1.3;
+    const tailFinX = tailX - this.tailLength * 0.3;
+    const tailFinY = this.tailLength * 0.12;
+    const positions = [
+      noseX, 0, 0,    // 0: nose
+      tailX, 0, 0,    // 1: tail
+      0, this.bodyHeight/2, 0,     // 2: top
+      0, -this.bodyHeight/2, 0,    // 3: bottom
+      tailFinX, tailFinY, 0,       // 4: fin top
+      tailFinX, -tailFinY, 0       // 5: fin bottom
+    ];
+    const indices = [
+      0,2,1, // nose, top, tail
+      0,1,3, // nose, tail, bottom
+      1,4,5  // tail, fin top, fin bottom
+    ];
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
   }
 
   // Build and return the full BufferGeometry (8 vertices)
@@ -108,23 +161,6 @@ class MyFish extends THREE.Object3D {
       2,5,1, // left, tail, top
       5,6,7  // tail fin
     ];
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    return geometry;
-  }
-
-  createTriangleGeometry() {
-    const noseX = this.bodyLength/ 5;
-    const tailX = (-this.bodyLength * 1.3) / 5;
-    const positions = [
-      noseX, 0, 0,                    // 0: nose (front tip)
-      tailX, this.bodyHeight/10, 0,    // 1: top left (tail top)
-      tailX, -this.bodyHeight/10, 0    // 2: bottom left (tail bottom)
-    ];
-    const indices = [0, 1, 2];
-    
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(indices);
