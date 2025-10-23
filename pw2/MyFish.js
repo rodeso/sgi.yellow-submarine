@@ -82,13 +82,9 @@ class MyFish extends THREE.Object3D {
       side: THREE.DoubleSide
     });
 
-    // Prebuild geometries once and reuse them to avoid garbage/alloc churn
-    this._lowPolyGeometry = this._createLowPolyGeometry();
-    this._fullGeometry = this._createFullGeometry();
-
   // Create mesh instances for LOD levels (share material)
-  this._fullMesh = new THREE.Mesh(this._fullGeometry, material);
-  this._lowMesh = new THREE.Mesh(this._lowPolyGeometry, material);
+  this._fullMesh = new THREE.Mesh(this.createFullGeometry(), material);
+  this._lowMesh = new THREE.Mesh(this.createLowPolyGeometry(), material);
   // Mark children with a LOD tag for robust counting
   this._fullMesh.userData.lod = 'full';
   this._lowMesh.userData.lod = 'low';
@@ -100,7 +96,7 @@ class MyFish extends THREE.Object3D {
   this.lodDistance = options.lodDistance ?? 5;
   this.lod = new THREE.LOD();
   this.lod.addLevel(this._fullMesh, 0);
-  this.lod.addLevel(this._lowMesh, this.lodDistance);
+  this.lod.addLevel(this._lowMesh, 15);
   this.add(this.lod);
 
   // Convenience reference to currently visible mesh (initially full)
@@ -112,7 +108,7 @@ class MyFish extends THREE.Object3D {
   }
 
   // Build and return a low-poly BufferGeometry (6 vertices)
-  _createLowPolyGeometry() {
+  createLowPolyGeometry() {
     const noseX = this.bodyLength;
     const tailX = -this.bodyLength * 1.3;
     const tailFinX = tailX - this.tailLength * 0.3;
@@ -138,7 +134,7 @@ class MyFish extends THREE.Object3D {
   }
 
   // Build and return the full BufferGeometry (8 vertices)
-  _createFullGeometry() {
+  createFullGeometry() {
     const noseX = this.bodyLength;
     const bodyX = 0;
     const tailX = -this.bodyLength * 1.3;

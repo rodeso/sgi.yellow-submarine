@@ -244,7 +244,7 @@ class MyContents  {
 
         // randomize overall size (scale) and derive body/tail proportions from it
         const size = 0.06 + Math.random() * 0.30; // 0.06 .. 0.36
-        const bodyLength = Math.max(0.06, size * 0.9);
+        const bodyLength = Math.max(0.25, size * 0.9);
         const bodyWidth  = Math.max(0.06, size * 0.9);
         const bodyHeight = Math.max(0.06, size * 1.4);
         const tailLength = Math.max(0.12, size * 2.2);
@@ -338,10 +338,6 @@ class MyContents  {
         }
 
         // update legacy single bubble if present
-        if (this.bubble) {
-            this.bubble.update(delta);
-        }
-        // update bubble animation
         if (this.bubble) {
             this.bubble.update(delta);
         }
