@@ -168,24 +168,9 @@ class MyContents  {
         for (let i = 0; i < this.initialBubbles; ++i) {
             this.spawnRandomBubble();
         }
-        /* old bubble
-        // create a bubble instance and position it
-        this.bubble = new MyBubble({
-            radius: 0.05,
-            speed: 0.5,
-            wobble: 0.1,
-            basePos: new THREE.Vector3(0, 0, 0),
-        });
-        this.app.scene.add(this.bubble);
-        */
 
-        /*
-        // fish
-        const fish1 = new MyFish({ size:0.15, color:0x00ffcc, radius:2, speed:0.8, basePos: new THREE.Vector3(1,1,1) });
-        this.app.scene.add(fish1);
-        */
-
-        for (let i = 0; i < this.maxFish; ++i) {
+        // spawn fishes until pool reaches maxFish; spawnRandomFish may create clusters of multiple fishes
+        while (this.fishPool.length < this.maxFish) {
             this.spawnRandomFish();
         }
 
@@ -251,6 +236,109 @@ class MyContents  {
         const tailWidth  = Math.max(0.04, size * 0.45);
         const tailHeight = Math.max(0.06, size * 0.75);
 
+        // Most fishes are spawned as clusters sharing a common path and characteristics.
+        const remaining = Math.max(0, this.maxFish - this.fishPool.length);
+        // Determine whether to spawn a cluster: prefer clusters when many slots remain
+        const preferCluster = remaining >= 6; // if room for at least 6, prefer cluster
+        const clusterChance = preferCluster ? 0.9 : 0.6; // high chance to create cluster
+        if (remaining > 1 && Math.random() < clusterChance) {
+            // cluster size between 6 and up to min(20, remaining)
+            const minCluster = 6;
+            const maxCluster = Math.min(20, remaining);
+            let clusterSize;
+            if (maxCluster <= minCluster) {
+                clusterSize = Math.max(2, maxCluster);
+            } else {
+                const extra = maxCluster - minCluster;
+                clusterSize = minCluster + Math.floor(Math.random() * (extra + 1));
+            }
+            clusterSize = Math.max(2, Math.min(clusterSize, remaining));
+            const cluster = new THREE.Group();
+            cluster.name = 'FishCluster';
+            // Shared cluster characteristics
+            const clusterSpeed = 0.6 + Math.random() * 1.4; // shared speed
+            const clusterSizeScale = size; // base size for cluster fishes
+            const clusterColor = new THREE.Color(Math.random(), Math.random(), Math.random());
+            // create a single shared path for the cluster
+            // First, create member offsets so we can shrink the area where the shared path is generated.
+            const memberOffsets = [];
+            let maxOffX = 0, maxOffY = 0, maxOffZ = 0;
+            for (let ci = 0; ci < clusterSize; ci++) {
+                const off = new THREE.Vector3((Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.5);
+                memberOffsets.push(off);
+                maxOffX = Math.max(maxOffX, Math.abs(off.x));
+                maxOffY = Math.max(maxOffY, Math.abs(off.y));
+                maxOffZ = Math.max(maxOffZ, Math.abs(off.z));
+            }
+
+            const keyCount = 5 + Math.floor(Math.random() * 4); // 5..8 keyframes for smoother motion
+            const pts = [];
+            let t = 0;
+            const pathRadius = 1.0 + Math.random() * 4.0;
+            // plane bounds (plane size 20 -> half 10). leave small margin
+            const half = 9.5;
+            const minY = 0.05;
+            const maxY = 4.0;
+
+            // reduce usable area for path generation using the cluster path radius (not single-fish size)
+            // this ensures the shared path stays inside the plane even if the cluster itself is wide
+            const reducedHalfX = Math.max(0.1, half - pathRadius);
+            const reducedHalfZ = Math.max(0.1, half - pathRadius);
+            const reducedMinY = Math.min(maxY - 0.1, minY + maxOffY);
+            const reducedMaxY = Math.max(reducedMinY + 0.1, maxY - maxOffY);
+
+            for (let k = 0; k < keyCount; k++) {
+                const angle = Math.random() * Math.PI * 2;
+                const r = pathRadius * (0.4 + Math.random() * 0.8);
+                let px = basePos.x + Math.cos(angle) * r;
+                let pz = basePos.z + Math.sin(angle) * r;
+                // clamp to reduced plane bounds so the path stays safely inside when member offsets are applied
+                px = Math.max(-reducedHalfX, Math.min(reducedHalfX, px));
+                pz = Math.max(-reducedHalfZ, Math.min(reducedHalfZ, pz));
+                let py = basePos.y + (Math.random() - 0.5) * 1.2;
+                py = Math.max(reducedMinY, Math.min(reducedMaxY, py));
+                t += 2.0 + Math.random() * 3.0;
+                pts.push({ pos: new THREE.Vector3(px, py, pz), t: t });
+            }
+
+            // create fishes inside the cluster using the precomputed offsets so they are close but not identical
+            for (let ci = 0; ci < clusterSize; ci++) {
+                const offset = memberOffsets[ci];
+                const fBase = basePos.clone().add(offset);
+                // clamp cluster members to stay inside plane bounds (full bounds)
+                const halfB = 9.5;
+                const minYB = 0.05;
+                const maxYB = 4.0;
+                fBase.x = Math.max(-halfB, Math.min(halfB, fBase.x));
+                fBase.z = Math.max(-halfB, Math.min(halfB, fBase.z));
+                fBase.y = Math.max(minYB, Math.min(maxYB, fBase.y));
+
+                const fish = new MyFish({
+                    size: clusterSizeScale * (0.8 + Math.random() * 0.4),
+                    color: clusterColor.clone().multiplyScalar(0.8 + Math.random() * 0.4),
+                    radius: 1 + Math.random() * 3,
+                    speed: clusterSpeed,
+                    basePos: fBase,
+                    bodyLength: bodyLength,
+                    bodyWidth: bodyWidth,
+                    bodyHeight: bodyHeight,
+                    tailLength: tailLength,
+                    tailWidth: tailWidth,
+                    tailHeight: tailHeight,
+                    phase: Math.random() * Math.PI * 2
+                });
+                cluster.add(fish);
+                this.fishPool.push(fish);
+                // compute explicit offset relative to first path point so setPath uses it exactly
+                const explicitOffset = fBase.clone().sub(pts[0].pos);
+                fish.setPath(pts, { loop: true, followOrientation: true, offset: explicitOffset });
+            }
+            this.fishGroup.add(cluster);
+            if (!this._fishClusters) this._fishClusters = [];
+            this._fishClusters.push({ group: cluster, path: pts });
+            return;
+        }
+
         const fish = new MyFish({
             size: size,
             color: new THREE.Color(Math.random(), Math.random(), Math.random()),
@@ -267,6 +355,72 @@ class MyContents  {
         });
     this.fishGroup.add(fish);
     this.fishPool.push(fish);
+            // create a unique random path for this fish
+        const keyCount = 4 + Math.floor(Math.random() * 4); // 4..7 keyframes
+        const pts = [];
+        let t = 0;
+        const radius2 = 1.0 + Math.random() * 3.0;
+        const half = 9.5;
+        const minY = 0.05;
+        const maxY = 4.0;
+        // reduce single-fish path generation area slightly so keyframes don't sit exactly on plane edges
+        const margin = 0.5;
+        const effectiveHalf = Math.max(0.1, half - margin);
+        for (let k = 0; k < keyCount; k++) {
+            const angle = Math.random() * Math.PI * 2;
+            const r = radius2 * (0.3 + Math.random() * 0.9);
+            let px = basePos.x + Math.cos(angle) * r;
+            let pz = basePos.z + Math.sin(angle) * r;
+            px = Math.max(-effectiveHalf, Math.min(effectiveHalf, px));
+            pz = Math.max(-effectiveHalf, Math.min(effectiveHalf, pz));
+            let py = basePos.y + (Math.random() - 0.5) * 1.0; // small vertical variance
+            py = Math.max(minY, Math.min(maxY, py));
+            t += 2.0 + Math.random() * 3.0; // segment durations 2..5s
+            pts.push({ pos: new THREE.Vector3(px, py, pz), t: t });
+        }
+        // pass path with explicit offset so the fish's path offset matches the spawn placement
+        const explicitOffset = fish.position.clone().sub(pts[0].pos);
+        fish.setPath(pts, { loop: true, followOrientation: true, offset: explicitOffset });
+    }
+
+    // count fish LODs and update each fish for the frame
+    // returns { lowPolyCount, fullCount }
+    _countFishLODAndUpdate(delta) {
+        let lowPolyCount = 0;
+        let fullCount = 0;
+        for (let i = 0; i < this.fishPool.length; ++i) {
+            const f = this.fishPool[i];
+            if (f) f.update(delta);
+            const lodTag = this._getFishLODTag(f);
+            if (lodTag === 'low') lowPolyCount++;
+            else if (lodTag === 'full') fullCount++;
+        }
+        return { lowPolyCount, fullCount };
+    }
+
+    // Throttled log helper for fish LOD summary
+    _logFishLODSummary(lowPolyCount, fullCount) {
+        const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+        if ((now - this._lastLogTime) / 1000 >= this._logInterval) {
+            this._lastLogTime = now;
+            const total = lowPolyCount + fullCount;
+            console.log(`Fish LOD summary — total: ${total}, low-poly: ${lowPolyCount}, full: ${fullCount}`);
+        }
+    }
+
+    // return LOD tag string for a fish ('low'|'full'|null)
+    _getFishLODTag(f) {
+        if (!f) return null;
+        // Prefer to read LOD tag from visible LOD child if present
+        if (f.lod && Array.isArray(f.lod.children) && f.lod.children.length > 0) {
+            const visibleChild = f.lod.children.find(c => c.visible || c.userData._active);
+            if (visibleChild && visibleChild.userData && visibleChild.userData.lod) {
+                return visibleChild.userData.lod;
+            }
+        }
+        // Fallback to convenience mesh userData
+        if (f.mesh && f.mesh.userData && f.mesh.userData.lod) return f.mesh.userData.lod;
+        return null;
     }
     
     /**
@@ -342,7 +496,7 @@ class MyContents  {
             this.bubble.update(delta);
         }
 
-        // update fish animation
+        // update fish animation (keep the per-fish update loop here) and produce LOD counts
         let lowPolyCount = 0;
         let fullCount = 0;
         for (let i = 0; i < this.fishPool.length; ++i) {
@@ -363,14 +517,8 @@ class MyContents  {
             if (lodTag === 'low') lowPolyCount++;
             else if (lodTag === 'full') fullCount++;
         }
-        // Throttle logging to once every _logInterval seconds using wall-clock time so logs still appear when paused
-        const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
-        if ((now - this._lastLogTime) / 1000 >= this._logInterval) {
-            this._lastLogTime = now;
-            const total = lowPolyCount + fullCount;
-            // Short throttled summary for normal runs (verbose sample was for debugging and is removed)
-            console.log(`Fish LOD summary — total: ${total}, low-poly: ${lowPolyCount}, full: ${fullCount}`);
-        }
+        // perform throttled logging using helper (no logging inside the loop)
+        this._logFishLODSummary(lowPolyCount, fullCount);
     }
 
 

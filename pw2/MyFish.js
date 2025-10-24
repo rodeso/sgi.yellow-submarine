@@ -48,7 +48,16 @@ class MyFish extends THREE.Object3D {
 
     this.height = options.height ?? 0.2;
     this.phase = options.phase ?? Math.random() * Math.PI * 2;
-    this._age = 0;
+  this._age = 0;
+
+  // Path / keyframe animation
+  // path: array of { pos: THREE.Vector3, t: timeInSeconds }
+  this.path = null;
+  this._pathTime = 0;
+  this._pathDuration = 0;
+  this.loopPath = true;
+  // if true, fish will orient to follow path direction
+  this.followPathOrientation = true;
 
 
     // --- Fish Body Geometry: short pyramid head, long pyramid body, single triangle tail fin ---
@@ -83,7 +92,66 @@ class MyFish extends THREE.Object3D {
     });
 
   // Create mesh instances for LOD levels (share material)
-  this._fullMesh = new THREE.Mesh(this.createFullGeometry(), material);
+  // For the full mesh we create a skinned mesh so the tail can animate via bones.
+  const fullGeom = this.createFullGeometry();
+  // Build skin attributes for fullGeom: use 4 bones along the body->tail axis
+  const posAttr = fullGeom.attributes.position;
+  const skinIndices = [];
+  const skinWeights = [];
+  // find extents to place bones and compute weights
+  let minX = Infinity, maxX = -Infinity;
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+  }
+  const boneCount = 4;
+  // Create bone X positions linearly between head (maxX) and tail (minX)
+  const boneXs = [];
+  for (let b = 0; b < boneCount; b++) {
+    const t = b / (boneCount - 1);
+    boneXs.push(THREE.MathUtils.lerp(maxX, minX, t));
+  }
+
+  // For each vertex compute which two bones it lies between and set weights accordingly
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    // normalized along length 0..1 (0=head, 1=tail)
+    const norm = THREE.MathUtils.clamp((maxX - x) / (maxX - minX || 1e-6), 0, 1);
+    const floatIndex = norm * (boneCount - 1);
+    const i0 = Math.floor(floatIndex);
+    const i1 = Math.min(i0 + 1, boneCount - 1);
+    const frac = floatIndex - i0;
+    // push four indices and weights (zero-fill remaining)
+    skinIndices.push(i0, i1, 0, 0);
+    skinWeights.push(1 - frac, frac, 0, 0);
+  }
+  fullGeom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  fullGeom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+
+  // Skinned material
+  const skinnedMat = material.clone();
+  skinnedMat.skinning = true;
+
+  // Create bones chain positioned along boneXs. Bones are set with relative offsets.
+  const bones = [];
+  for (let b = 0; b < boneCount; b++) bones.push(new THREE.Bone());
+  // set positions: first bone at boneXs[0], others at offset from previous
+  bones[0].position.set(boneXs[0], 0, 0);
+  for (let b = 1; b < boneCount; b++) {
+    const dx = boneXs[b] - boneXs[b - 1];
+    bones[b].position.set(dx, 0, 0);
+    bones[b - 1].add(bones[b]);
+  }
+
+  const skeleton = new THREE.Skeleton(bones);
+  const skinned = new THREE.SkinnedMesh(fullGeom, skinnedMat);
+  skinned.add(bones[0]);
+  skinned.bind(skeleton);
+  this._fullMesh = skinned;
+  // Optional skeleton helper (useful for debugging)
+  this._skeletonHelper = null;
+
   this._lowMesh = new THREE.Mesh(this.createLowPolyGeometry(), material);
   // Mark children with a LOD tag for robust counting
   this._fullMesh.userData.lod = 'full';
@@ -103,8 +171,8 @@ class MyFish extends THREE.Object3D {
   this.mesh = this._fullMesh;
 
 
-    // initialize position
-    this._updatePositionAndOrientation(0);
+    // initialize position from provided basePos (if any); fish will not animate position automatically
+    this.position.copy(this.basePos);
   }
 
   // Build and return a low-poly BufferGeometry (6 vertices)
@@ -169,6 +237,7 @@ class MyFish extends THREE.Object3D {
   }
 
   setOrbit(center, radius, speed, phase, height) {
+    // Store parameters but do NOT animate or move the fish automatically.
     if (center) this.center.copy(center);
     if (typeof radius === 'number') this.radius = radius;
     if (typeof speed === 'number') this.speed = speed;
@@ -176,31 +245,170 @@ class MyFish extends THREE.Object3D {
     if (typeof height === 'number') this.height = height;
     this.basePos = this.center.clone();
     this._age = 0;
-    this._updatePositionAndOrientation(0);
   }
 
 
-  _updatePositionAndOrientation(age) {
-    var a = this.phase + this.speed * age;
-    var x = this.center.x + this.radius * Math.cos(a);
-    var z = this.center.z + this.radius * Math.sin(a);
-    var y = this.center.y + this.height + Math.sin(age * 2 + this.phase) * (this.size * 0.15);
+  // Position/orbit code removed: this fish implementation only performs body/tail sway.
 
-    this.position.set(x, y, z);
+  // Set a keyframe path. keyframes = [{ pos: Vector3, t: timeSec }, ...]
+  // options: { loop: boolean, followOrientation: boolean }
+  setPath(keyframes, options = {}) {
+    if (!Array.isArray(keyframes) || keyframes.length < 2) {
+      console.warn('setPath requires an array of at least 2 keyframes');
+      return;
+    }
+    // Clone positions to avoid accidental external mutation
+    this.path = keyframes.map(k => ({ pos: k.pos.clone(), t: k.t }));
+    // normalize times so first keyframe is at t=0
+    const t0 = this.path[0].t || 0;
+    for (let i = 0; i < this.path.length; i++) this.path[i].t = this.path[i].t - t0;
+    // if looping, ensure the path wraps smoothly: add an extra keyframe that equals the first
+    // but delayed by one average-segment duration so interpolation across the loop is gradual
+    if (this.loopPath && this.path.length >= 2) {
+      const n = this.path.length;
+      let totalSeg = 0;
+      for (let i = 0; i < n - 1; i++) totalSeg += (this.path[i + 1].t - this.path[i].t);
+      const avgSeg = totalSeg / Math.max(1, n - 1);
+      const firstPos = this.path[0].pos;
+      const lastPos = this.path[n - 1].pos;
+      const closeThreshold = Math.max(0.001, firstPos.distanceTo(lastPos) * 0.25);
+      // append extra keyframe equal to first only if last and first are not very close
+      if (firstPos.distanceTo(lastPos) > 0.0001) {
+        this.path.push({ pos: firstPos.clone(), t: this.path[n - 1].t + avgSeg });
+      }
+    }
+    this._pathTime = 0;
+    this.loopPath = options.loop !== undefined ? options.loop : true;
+    this.followPathOrientation = options.followOrientation !== undefined ? options.followOrientation : true;
+    // compute duration
+    this._pathDuration = this.path[this.path.length - 1].t;
+      if (this._pathDuration <= 0) this._pathDuration = 1.0;
+      // compute and store per-fish offset so each fish follows the same path but displaced
+      // relative to the path origin when the path is assigned. Accept an explicit offset
+      // via options.offset (preferred) or compute it from current position.
+      if (options.offset instanceof THREE.Vector3) {
+        this._pathOffset = options.offset.clone();
+      } else {
+        this._pathOffset = this.position.clone().sub(this.path[0].pos);
+      }
+      // ensure position aligns to path + offset (keeps current world placement)
+      this.position.copy(this.path[0].pos).add(this._pathOffset);
+  }
 
-    var vx = -this.radius * Math.sin(a) * this.speed;
-    var vz =  this.radius * Math.cos(a) * this.speed;
-    var yaw = Math.atan2(vx, vz);
-    this.rotation.set(0, yaw, 0);
+  // sample path at time t (clamped) and return { pos, tangent }
+  _samplePath(t) {
+    if (!this.path || this.path.length === 0) return null;
+    // wrap or clamp
+    if (this.loopPath) {
+      t = t % this._pathDuration;
+      if (t < 0) t += this._pathDuration;
+    } else {
+      t = Math.max(0, Math.min(this._pathDuration, t));
+    }
+    // find segment index i so t in [path[i].t, path[i+1].t]
+    let i = 0;
+    while (i < this.path.length - 1 && t > this.path[i + 1].t) i++;
+    const a = this.path[i];
+    const b = this.path[Math.min(i + 1, this.path.length - 1)];
+    const segDur = Math.max(1e-6, b.t - a.t);
+    const alpha = (t - a.t) / segDur;
+
+    // Catmull-Rom interpolation using four control points p0,p1,p2,p3 and local alpha
+    const n = this.path.length;
+    // helper to get index with wrapping for looped paths
+    const idx = (k) => {
+      if (this.loopPath) return (k + n) % n;
+      return Math.max(0, Math.min(n - 1, k));
+    };
+    const p1 = this.path[idx(i)].pos;
+    const p2 = this.path[idx(i + 1)].pos;
+    const p0 = this.path[idx(i - 1)].pos;
+    const p3 = this.path[idx(i + 2)].pos;
+
+    // Catmull-Rom position (vector) using standard formula
+    const t2 = alpha * alpha;
+    const t3 = t2 * alpha;
+    // coeffs multiplied by 0.5 as per standard Catmull-Rom
+    // position = 0.5 * ( (2*p1) + (-p0 + p2)*t + (2*p0 -5*p1 +4*p2 - p3)*t^2 + (-p0 +3*p1 -3*p2 + p3)*t^3 )
+    const term1 = new THREE.Vector3().copy(p1).multiplyScalar(2);
+    const term2 = new THREE.Vector3().copy(p2).sub(p0).multiplyScalar(alpha);
+    const term3 = new THREE.Vector3().copy(p0).multiplyScalar(2).sub(new THREE.Vector3().copy(p1).multiplyScalar(5)).add(new THREE.Vector3().copy(p2).multiplyScalar(4)).sub(p3).multiplyScalar(t2);
+    const term4 = new THREE.Vector3().copy(p1).multiplyScalar(3).sub(new THREE.Vector3().copy(p2).multiplyScalar(3)).add(new THREE.Vector3().copy(p3)).sub(p0).multiplyScalar(t3);
+    const pos = new THREE.Vector3();
+    pos.add(term1).add(term2).add(term3).add(term4).multiplyScalar(0.5);
+
+    // tangent = derivative of the Catmull-Rom curve at alpha
+    // derivative formula (without 0.5):
+    // d/dt = (-p0 + p2) + 2*(2*p0 -5*p1 +4*p2 - p3)*t + 3*(-p0 +3*p1 -3*p2 + p3)*t^2
+    const d1 = new THREE.Vector3().copy(p2).sub(p0);
+    const d2 = new THREE.Vector3().copy(p0).multiplyScalar(2).sub(new THREE.Vector3().copy(p1).multiplyScalar(5)).add(new THREE.Vector3().copy(p2).multiplyScalar(4)).sub(p3).multiplyScalar(2 * alpha);
+    const d3 = new THREE.Vector3().copy(p1).multiplyScalar(3).sub(new THREE.Vector3().copy(p2).multiplyScalar(3)).add(new THREE.Vector3().copy(p3)).sub(p0).multiplyScalar(3 * t2);
+    const tangent = new THREE.Vector3().add(d1).add(d2).add(d3).multiplyScalar(0.5).normalize();
+
+    return { pos, tangent };
   }
 
   update(delta) {
     // Animation and LOD update (only if not paused)
     if (!this.app || !this.app.timePaused) {
-      // Animation is disabled (forbidden). We keep LOD switching active.
       this._age += delta;
-      // Do NOT update position/orientation or fin animations.
-      // Only update LOD levels so low/high poly meshes swap correctly with camera distance.
+
+      // follow path if present (position + optional orientation)
+      if (this.path && this._pathDuration > 0) {
+        this._pathTime += delta;
+        const sample = this._samplePath(this._pathTime);
+          if (sample) {
+          // apply per-fish offset so cluster members follow the same path with an initial offset
+          const offset = this._pathOffset ? this._pathOffset : new THREE.Vector3(0,0,0);
+          // compute desired position = path sample + per-fish offset
+          const desired = sample.pos.clone().add(offset);
+          // NOTE: do NOT clamp the fish position to the plane bounds here. The plane should not
+          // act as a physical wall; instead paths must be generated inside the allowed area.
+          // Keep the position free so fish can follow generated paths naturally.
+          this.position.copy(desired);
+          if (this.followPathOrientation && sample.tangent.lengthSq() > 1e-6) {
+            // Align the fish so its local +X axis points along the path tangent.
+            // Use an 'up' projection to avoid rolling: project world-up onto plane perpendicular to tangent.
+            const xAxis = sample.tangent.clone().normalize();
+            const worldUp = new THREE.Vector3(0, 1, 0);
+            // Project worldUp onto plane orthogonal to xAxis: y' = up - (up . x) * x
+            const proj = worldUp.clone().multiplyScalar(1).sub(xAxis.clone().multiplyScalar(worldUp.dot(xAxis)));
+            let yAxis = proj.clone();
+            if (yAxis.lengthSq() < 1e-6) {
+              // tangent is parallel to worldUp; pick alternative up
+              yAxis = new THREE.Vector3(0, 0, 1).sub(xAxis.clone().multiplyScalar(new THREE.Vector3(0, 0, 1).dot(xAxis)));
+            }
+            yAxis.normalize();
+            const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+            const m = new THREE.Matrix4();
+            m.makeBasis(xAxis, yAxis, zAxis);
+            this.quaternion.setFromRotationMatrix(m);
+          }
+        }
+      }
+
+      // animate tail bone if skinned mesh present
+      if (this._fullMesh && this._fullMesh.isSkinnedMesh) {
+        const skeleton = this._fullMesh.skeleton;
+        if (skeleton && skeleton.bones && skeleton.bones.length > 1) {
+          // traveling wave parameters
+          const freq = 4.5 * this.speed;
+          const baseAmp = 0.6 * this.speed; // base amplitude
+          const phaseOffset = 0.9; // phase offset per bone so wave moves backward
+          // animate each bone except the head (index 0)
+          for (let bi = 1; bi < skeleton.bones.length; bi++) {
+            const bone = skeleton.bones[bi];
+            const falloff = bi / (skeleton.bones.length - 1); // 0..1 toward tail
+            const angle = Math.sin(this._age * freq + this.phase - bi * phaseOffset) * baseAmp * falloff;
+            bone.rotation.y = angle;
+          }
+          // update bone matrices
+          skeleton.bones.forEach(b => b.updateMatrixWorld(true));
+          this._fullMesh.updateMatrixWorld(true);
+        }
+      }
+
+      // update LOD switching
       if (this.app && this.app.camera && this.lod) {
         this.lod.update(this.app.camera);
         const visible = this.lod.children.find(c => c.visible);
@@ -210,7 +418,6 @@ class MyFish extends THREE.Object3D {
         }
       }
     }
-    // Fins can be animated here later
   }
 }
 
