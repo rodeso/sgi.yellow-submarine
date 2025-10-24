@@ -96,7 +96,7 @@ class MyFish extends THREE.Object3D {
   this.lodDistance = options.lodDistance ?? 5;
   this.lod = new THREE.LOD();
   this.lod.addLevel(this._fullMesh, 0);
-  this.lod.addLevel(this._lowMesh, 15);
+  this.lod.addLevel(this._lowMesh, 5);
   this.add(this.lod);
 
   // Convenience reference to currently visible mesh (initially full)
