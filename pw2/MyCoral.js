@@ -80,8 +80,8 @@ export class MyCoral extends THREE.Group {
                 { prob: 0.025, rule: '^F' }
             ],
             'F': [
-                { prob: 0.85, rule: 'F' },
-                { prob: 0.15, rule: 'FF' }
+                { prob: 0.95, rule: 'F' },
+                { prob: 0.05, rule: 'FF' }
             ]
         };
 
