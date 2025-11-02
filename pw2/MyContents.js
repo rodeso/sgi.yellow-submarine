@@ -48,6 +48,9 @@ class MyContents  {
         this.initialFish = 5;       // spawn at init
         this.spawnFishInterval = 0.25;     // seconds between spawns (if using incremental spawning)
 
+        this.coralPool = [];
+        this.maxCorals = 20;
+
         // bubble holder
         this.bubble = null
 
@@ -135,33 +138,26 @@ class MyContents  {
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
-    // add plane to terrain group so it's organized
-    this.terrainGroup.add(this.planeMesh);
-    this.app.scene.add(this.terrainGroup);
 
-    // add other groups to scene
-    this.app.scene.add(this.rocksGroup);
-    this.app.scene.add(this.coralsGroup);
-    this.app.scene.add(this.fishGroup);
-    this.app.scene.add(this.bubblesGroup);
+        // add plane to terrain group so it's organized
+        this.terrainGroup.add(this.planeMesh);
+        this.app.scene.add(this.terrainGroup);
 
-        // create and add a rock to the scene
+        // add other groups to scene
+        this.app.scene.add(this.rocksGroup);
+        this.app.scene.add(this.coralsGroup);
+        this.app.scene.add(this.fishGroup);
+        this.app.scene.add(this.bubblesGroup);
+
+            // create and add a rock to the scene
         const rock = new MyRock({ size: 0.5, detail: 0, rockTexture: this.rockTexture });
         rock.position.set(1, 0.2, 1);
-    this.rocksGroup.add(rock);
+        this.rocksGroup.add(rock);
 
-        // spawn a few procedural corals
-        const coralCount = 20;
-        for (let c = 0; c < coralCount; c++) {
-            const cx = (Math.random() * 2 - 1) * 6;
-            const cz = (Math.random() * 2 - 1) * 6;
-            const cy = 0; // sit on plane
-            const size = 1.2 + Math.random() * 1.0;
-            const complexity = 5 + Math.floor(Math.random() * 6); // 5..10
-            const color = new THREE.Color().setHSL(0.02 + Math.random() * 0.25, 0.6, 0.5);
-            const coral = new MyCoral({ size: size, complexity: complexity, color: color.getHex() });
-            coral.position.set(cx, cy, cz);
-            this.coralsGroup.add(coral);
+    
+
+        for (let i = 0; i < this.maxCorals; ++i) {
+            this.spawnRandomCoral();
         }
 
         // create an initial set of bubbles at random positions
@@ -216,6 +212,19 @@ class MyContents  {
             b.position.copy(basePos);
             if (!b.parent) this.app.scene.add(b);
         }
+    }
+
+    spawnRandomCoral() {
+        const cx = (Math.random() * 2 - 1) * 6;
+        const cz = (Math.random() * 2 - 1) * 6;
+        const cy = 0; // sit on plane
+        const size = 1.2 + Math.random() * 1.0;
+        const complexity = 5 + Math.floor(Math.random() * 6); // 5..10
+        const color = new THREE.Color().setHSL(0.02 + Math.random() * 0.25, 0.6, 0.5);
+        const coral = new MyCoral({ size: size, complexity: complexity, color: color.getHex() });
+        coral.position.set(cx, cy, cz);
+        this.coralsGroup.add(coral);
+        this.coralPool.push(coral);
     }
 
     spawnRandomFish() {
@@ -516,6 +525,12 @@ class MyContents  {
             }
             if (lodTag === 'low') lowPolyCount++;
             else if (lodTag === 'full') fullCount++;
+        }
+
+        for (let i = 0; i < this.coralPool.length; ++i) {
+            const c = this.coralPool[i];
+            if (c) c.update(delta);
+            
         }
         // perform throttled logging using helper (no logging inside the loop)
         this._logFishLODSummary(lowPolyCount, fullCount);

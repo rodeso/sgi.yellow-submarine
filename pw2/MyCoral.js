@@ -16,6 +16,8 @@ export class MyCoral extends THREE.Group {
             opts = { complexity: opts };
         }
 
+        this._age = 0;
+
         const {
             size = 5.0,
             complexity = 5,
@@ -314,9 +316,24 @@ export class MyCoral extends THREE.Group {
         });
     }
 
-    update(camera) {
-        if (this.lod && camera) {
-            this.lod.update(camera);
+    update(delta) {
+        if (!this.app || !this.app.timePaused) {
+            this._age += delta;
+
+            const baseX = this.position.x;
+            const baseZ = this.position.z;
+
+            this.position.x = baseX + Math.sin(this._age) * 0.001;
+            this.position.z = baseZ + Math.cos(this._age) * 0.001;
+
+            if (this.app && this.app.camera && this.lod) {
+                this.lod.update(this.app.camera);
+                const visible = this.lod.children.find(c => c.visible);
+                if (visible) {
+                    this.mesh = visible;
+                    this.lod.children.forEach(c => c.userData._active = (c === visible));
+                }
+            }
         }
     }
 }
