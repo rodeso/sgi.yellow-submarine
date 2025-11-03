@@ -306,6 +306,23 @@ export class MyCoral extends THREE.Group {
         });
     }
 
+    editCoral(angle, axis = new THREE.Vector3(0, 0, 1)) {
+        if (typeof angle !== 'number') return;
+
+        // Ensure coral pivots around its base: this group's origin should be at base.       
+        // // Set local rotation (overwrites per-frame lever angle).
+        // Use axis-aligned rotation mapped to Euler if axis is canonical Z (common case).
+        const ax = axis.clone().normalize();
+        // For common case (Z axis), set rotation.z directly for simplicity & performance
+        if (ax.x === 0 && ax.y === 0 && Math.abs(ax.z - 1) < 1e-6) {
+            this.rotation.z = angle;
+        } else {
+            // generic axis: build quaternion and apply to group
+            const q = new THREE.Quaternion().setFromAxisAngle(ax, angle);
+            this.quaternion.copy(q);
+        }
+    }
+
     dispose() {
         this.traverse(obj => {
             if (obj.geometry) obj.geometry.dispose();
@@ -323,8 +340,10 @@ export class MyCoral extends THREE.Group {
             const baseX = this.position.x;
             const baseZ = this.position.z;
 
-            this.position.x = baseX + Math.sin(this._age) * 0.001;
-            this.position.z = baseZ + Math.cos(this._age) * 0.001;
+            //this.position.x = baseX + Math.sin(this._age) * 0.001;
+            //this.position.z = baseZ + Math.cos(this._age) * 0.001;
+            const swayAngle = Math.sin(this._age * 0.5) * 0.05; // radians
+            this.editCoral(swayAngle); // slow rotation
 
             if (this.app && this.app.camera && this.lod) {
                 this.lod.update(this.app.camera);
