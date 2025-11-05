@@ -51,7 +51,7 @@ class MyGuiInterface  {
 
         // adds a folder to the gui interface for the camera
         const cameraFolder = this.datgui.addFolder('Camera')
-        cameraFolder.add(this.app, 'activeCameraName', [ 'Free-Fly', 'Underwater', 'Aquarium'] ).name("active camera");
+        cameraFolder.add(this.app, 'activeCameraName', [ 'Free-Fly', 'Underwater', 'Aquarium', 'Submarine'] ).name("active camera");
         // note that we are using a property from the app 
         cameraFolder.add(this.app.activeCamera.position, 'x', 0, 10).name("x coord")
         cameraFolder.open()
@@ -84,6 +84,19 @@ class MyGuiInterface  {
         spotLightFolder.add(this.contents.spotLight.target.position, 'y', -20, 20).name('target y').onChange(()=>{ this.contents.spotLightHelper.update(); });
         spotLightFolder.add(this.contents.spotLight.target.position, 'z', -20, 20).name('target z').onChange(()=>{ this.contents.spotLightHelper.update(); });
         spotLightFolder.close()
+    }
+
+    createCameraFolder() {
+        const cameraFolder = this.datgui.addFolder('Camera');
+        
+        const camera = this.app;
+        const cameras = Object.keys(this.app.cameras);
+        
+        cameraFolder.add(camera, 'activeCameraName', cameras)
+            .name("active camera")
+            .onChange((value) => this.onCameraChanged(value));
+            
+        cameraFolder.open();
     }
 }
 

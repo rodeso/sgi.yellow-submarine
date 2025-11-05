@@ -4,6 +4,7 @@ import { MyRock } from './MyRock.js';
 import { MyBubble } from './MyBubble.js';
 import { MyFish } from './MyFish.js';
 import { MyCoral } from './MyCoral.js';
+import { MySubmarine } from './MySubmarine.js';
 
 /**
  *  This class contains the contents of out application
@@ -53,6 +54,20 @@ class MyContents  {
 
         // bubble holder
         this.bubble = null
+
+        // submarine
+        this.submarine = null
+
+        // Keyboard state
+        this.keysPressed = {};
+        
+        // Bind keyboard handlers
+        this._handleKeyDown = this._handleKeyDown.bind(this);
+        this._handleKeyUp = this._handleKeyUp.bind(this);
+        
+        // Add keyboard listeners
+        document.addEventListener('keydown', this._handleKeyDown);
+        document.addEventListener('keyup', this._handleKeyUp);        
 
 
         const textureLoader = new THREE.TextureLoader();
@@ -169,6 +184,20 @@ class MyContents  {
         while (this.fishPool.length < this.maxFish) {
             this.spawnRandomFish();
         }
+
+        // Create and add submarine
+        this.submarine = new MySubmarine();
+        this.app.scene.add(this.submarine);
+
+        // Set up first-person camera
+        this.submarineCamera = new THREE.PerspectiveCamera(
+            75, window.innerWidth / window.innerHeight, 0.1, 1000
+        );
+        this.submarine.cameraMount.add(this.submarineCamera);
+        
+        // Add submarine camera to the list of cameras
+        this.app.cameras['submarine'] = this.submarineCamera;
+        this.app.activeCameraName = 'submarine'; // Switch to submarine view
 
         console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
 
@@ -472,6 +501,14 @@ class MyContents  {
         });
     }
 
+    _handleKeyDown(event) {
+        this.keysPressed[event.key] = true;
+    }
+
+    _handleKeyUp(event) {
+        this.keysPressed[event.key] = false;
+    }
+
     /**
      * updates the contents
      * this method is called from the render method of the app
@@ -534,6 +571,12 @@ class MyContents  {
         }
         // perform throttled logging using helper (no logging inside the loop)
         this._logFishLODSummary(lowPolyCount, fullCount);
+
+        // Update submarine
+        if (this.submarine) {
+            this.submarine.handleKeyboard(this.keysPressed);
+            this.submarine.update(delta);
+        }
     }
 
 
