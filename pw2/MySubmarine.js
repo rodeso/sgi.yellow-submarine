@@ -15,9 +15,13 @@ class MySubmarine extends THREE.Object3D {
         this.rotationSpeed = 0.03; // radians per frame when turning
         this.acceleration = 0.1;
         this.deceleration = 0.05;
-        
+
+        //body parameters
+        this.bodyLength = 2;
+        this.bodyRadius = 0.5;
+
         // Create the main body (horizontal capsule)
-        const bodyGeometry = new THREE.CapsuleGeometry(0.5, 2, 16, 8);
+        const bodyGeometry = new THREE.CapsuleGeometry(this.bodyRadius, this.bodyLength, 16, 8);
         bodyGeometry.rotateZ(Math.PI / 2); // Make it horizontal
         const bodyMaterial = new THREE.MeshPhongMaterial({ 
             color: 0xFFFF00,
@@ -45,22 +49,69 @@ class MySubmarine extends THREE.Object3D {
         
         // Vertical part
         const verticalTube = new THREE.Mesh(tubeGeometry, tubeMaterial);
-        verticalTube.position.set(0, 0.4, 0);
+        verticalTube.position.set(0, this.bodyRadius - 0.1, 0);
         periscopeGroup.add(verticalTube);
         
-        // Horizontal part (rotated)
+        // Horizontal part
         const horizontalTube = new THREE.Mesh(tubeGeometry, tubeMaterial);
         horizontalTube.rotation.x = Math.PI / 2;
-        horizontalTube.position.set(0, 0.8, 0.4);
         horizontalTube.scale.setY(0.5); // shorter horizontal part
+        horizontalTube.rotation.z = Math.PI / 2;
+        horizontalTube.position.set(0.2, this.bodyRadius + 0.25, 0);
         periscopeGroup.add(horizontalTube);
         
-        periscopeGroup.position.set(0, 0.5, 0);
+        periscopeGroup.position.set(0, this.bodyRadius, 0);
         this.add(periscopeGroup);
+
+        // Create the window
+        const windowGeometry = new THREE.SphereGeometry(0.25, 16);
+        const windowMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0x0000FF,
+            transparent: true,
+            opacity: 0.75,
+            side: THREE.DoubleSide
+        });
+
+        this.window = new THREE.Mesh(windowGeometry, windowMaterial);
+        this.window.position.set(this.bodyLength - 0.6, 0, 0);
+        this.add(this.window);
+
+        // Side windows
+        const sideWindowGeometry = new THREE.SphereGeometry(0.15, 16);
+        const sideWindowMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0x0000FF,
+            transparent: true,
+            opacity: 0.75,
+            side: THREE.DoubleSide
+        });
+        
+        const leftWindow1 = new THREE.Mesh(sideWindowGeometry, sideWindowMaterial);
+        leftWindow1.position.set(this.bodyLength/4, 0, this.bodyRadius-0.1);
+        this.add(leftWindow1);
+
+        const leftWindow2 = new THREE.Mesh(sideWindowGeometry, sideWindowMaterial);
+        leftWindow2.position.set(0, 0, this.bodyRadius - 0.1);
+        this.add(leftWindow2);
+
+        const leftWindow3 = new THREE.Mesh(sideWindowGeometry, sideWindowMaterial);
+        leftWindow3.position.set(-this.bodyLength/4, 0, this.bodyRadius-0.1);
+        this.add(leftWindow3);
+
+        const rightWindow1 = new THREE.Mesh(sideWindowGeometry, sideWindowMaterial);
+        rightWindow1.position.set(this.bodyLength/4, 0, -this.bodyRadius+0.1);
+        this.add(rightWindow1);
+
+        const rightWindow2 = new THREE.Mesh(sideWindowGeometry, sideWindowMaterial);
+        rightWindow2.position.set(0, 0, -this.bodyRadius+0.1);
+        this.add(rightWindow2);
+
+        const rightWindow3 = new THREE.Mesh(sideWindowGeometry, sideWindowMaterial);
+        rightWindow3.position.set(-this.bodyLength/4, 0, -this.bodyRadius+0.1);
+        this.add(rightWindow3);
 
         // Create camera mount point slightly above and behind periscope
         this.cameraMount = new THREE.Object3D();
-        this.cameraMount.position.set(0, 1.2, -0.5);
+        this.cameraMount.position.set(0.2, this.bodyRadius + 0.25, 0.1);
         this.add(this.cameraMount);
 
         // Initialize position

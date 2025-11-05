@@ -190,14 +190,13 @@ class MyContents  {
         this.app.scene.add(this.submarine);
 
         // Set up first-person camera
-        this.submarineCamera = new THREE.PerspectiveCamera(
+        const submarineCamera = new THREE.PerspectiveCamera(
             75, window.innerWidth / window.innerHeight, 0.1, 1000
         );
-        this.submarine.cameraMount.add(this.submarineCamera);
+        this.submarine.cameraMount.add(submarineCamera);
         
-        // Add submarine camera to the list of cameras
-        this.app.cameras['submarine'] = this.submarineCamera;
-        this.app.activeCameraName = 'submarine'; // Switch to submarine view
+        // Add submarine camera to app's camera system
+        this.app.cameras['Submarine'] = submarineCamera;
 
         console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
 
