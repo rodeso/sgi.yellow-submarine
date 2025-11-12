@@ -109,6 +109,38 @@ class MySubmarine extends THREE.Object3D {
         rightWindow3.position.set(-this.bodyLength/4, 0, -this.bodyRadius+0.1);
         this.add(rightWindow3);
 
+        // Add fins
+        const finVertices = new Float32Array([
+            0.0, -0.6, -0.8,   // bottom point
+            0.0, 0.0, -0.3,    // front
+            0.0, 0.0, -1.3     // back
+        ]);
+                
+        const finMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0xFFFF00,
+            specular: 0x111111,
+            shininess: 50,
+            side: THREE.DoubleSide  // make fin visible from both sides
+        });
+
+        const finGeometry = new THREE.BufferGeometry();
+        finGeometry.setAttribute('position', new THREE.BufferAttribute(finVertices, 3));
+        finGeometry.computeVertexNormals();
+        const finV = new THREE.Mesh(finGeometry, finMaterial);
+        this.add(finV);
+
+        finV.rotation.x = Math.PI/2;
+        finV.position.set(-1.7, -0.75, 0);
+        finV.rotation.z = Math.PI/2;
+
+        const finH = new THREE.Mesh(finGeometry, finMaterial);
+        finH.rotation.z = Math.PI/2;
+        finH.position.set(-1.25, 0, 1.4);
+        finH.scale.set(2, 2, 1.75);
+
+        this.add(finH);
+
+
         // Create camera mount point slightly above and behind periscope
         this.cameraMount = new THREE.Object3D();
         this.cameraMount.position.set(0.2, this.bodyRadius + 0.25, 0.1);
