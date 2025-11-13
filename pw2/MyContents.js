@@ -188,16 +188,7 @@ class MyContents  {
         // Create and add submarine
         this.submarine = new MySubmarine();
         this.app.scene.add(this.submarine);
-
-        // Set up first-person camera
-        const submarineCamera = new THREE.PerspectiveCamera(
-            75, window.innerWidth / window.innerHeight, 0.1, 1000
-        );
-        this.submarine.cameraMount.add(submarineCamera);
-        
-        // Add submarine camera to app's camera system
-        this.app.cameras['Submarine'] = submarineCamera;
-
+    
         console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
 
     }
@@ -575,6 +566,18 @@ class MyContents  {
         if (this.submarine) {
             this.submarine.handleKeyboard(this.keysPressed);
             this.submarine.update(delta);
+        }
+
+        if (this.app.activeCameraName === 'Submarine' && this.submarine) {
+            const rotY = this.submarine.rotation.y;
+            const cosY = Math.cos(rotY);
+            const sinY = Math.sin(rotY);
+
+            const targetPos = this.submarine.position.clone().add(new THREE.Vector3(10*cosY, 0, -10*sinY));
+            const SubPos = this.submarine.position.clone().add(new THREE.Vector3(0, 1, 0));
+
+            this.app.camera.position.copy(SubPos);
+            this.app.camera.lookAt(targetPos);
         }
     }
 

@@ -84,7 +84,9 @@ class MyApp  {
         aquarium.position.set(0,5,15)
         this.cameras['Aquarium'] = aquarium
 
-
+        const subCam = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
+        subCam.position.set(0, 2, -6);
+        this.cameras['Submarine'] = subCam
     }
 
     /**
@@ -168,8 +170,13 @@ class MyApp  {
             this.contents.update()
         }
 
-        // required if controls.enableDamping or controls.autoRotate are set to true
-        this.controls.update();
+        // Only update OrbitControls for non-submarine cameras. OrbitControls
+        // stores its own target (default 0,0,0) and will override camera
+        // orientation when updated. Skip updating it for the Submarine
+        // first-person camera which manages orientation manually.
+        if (this.controls && this.activeCameraName !== 'Submarine') {
+            this.controls.update();
+        }
 
         // render the scene
         this.renderer.render(this.scene, this.activeCamera);
