@@ -32,7 +32,7 @@ class MySubmarine extends THREE.Object3D {
         this.add(this.body);
 
         // Create the hatch (vertical cylinder)
-        const hatchGeometry = new THREE.CylinderGeometry(0.2, 0.2, 0.5, 16);
+        const hatchGeometry = new THREE.CylinderGeometry(0.2, 0.2, 0.5, 32);
         const hatchMaterial = new THREE.MeshPhongMaterial({ 
             color: 0x444444,
             specular: 0x111111,
@@ -44,7 +44,7 @@ class MySubmarine extends THREE.Object3D {
 
         // Create the periscope (L-shaped tube)
         const periscopeGroup = new THREE.Group();
-        const tubeGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.8, 8);
+        const tubeGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.8, 16);
         const tubeMaterial = new THREE.MeshPhongMaterial({ color: 0x333333 });
         
         // Vertical part
