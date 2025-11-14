@@ -80,7 +80,7 @@ class MySubmarine extends THREE.Object3D {
         // Periscope rotation parameters
         this.periscopeRotationY = 0; // left/right rotation
         this.periscopeRotationSpeed = 0.05; // radians per frame
-        this.maxPeriscopeRotation = Math.PI;
+        this.maxPeriscopeRotation = Number.MAX_VALUE; // allow full rotation
         // Periscope vertical position offset
         this.periscopeYOffset = 0;
         this.maxPeriscopeYOffset = 0.3;
