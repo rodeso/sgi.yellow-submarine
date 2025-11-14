@@ -21,7 +21,7 @@ class MySubmarine extends THREE.Object3D {
         this.bodyRadius = 0.5;
 
         // Create the main body (horizontal capsule)
-        const bodyGeometry = new THREE.CapsuleGeometry(this.bodyRadius, this.bodyLength, 16, 8);
+        const bodyGeometry = new THREE.CapsuleGeometry(this.bodyRadius, this.bodyLength, 16, 32);
         bodyGeometry.rotateZ(Math.PI / 2); // Make it horizontal
         const bodyMaterial = new THREE.MeshPhongMaterial({ 
             color: 0xFFFF00,
@@ -101,7 +101,7 @@ class MySubmarine extends THREE.Object3D {
         this.add(this.window);
 
         // Side windows
-        const sideWindowGeometry = new THREE.SphereGeometry(0.15, 16);
+        const sideWindowGeometry = new THREE.SphereGeometry(0.15, 16, 16);
         const sideWindowMaterial = new THREE.MeshPhongMaterial({ 
             color: 0x0000FF,
             transparent: true,
