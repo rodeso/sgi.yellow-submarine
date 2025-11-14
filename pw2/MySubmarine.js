@@ -201,12 +201,16 @@ class MySubmarine extends THREE.Object3D {
         if (this.finV && this.finH) {
             const yawDelta = this.rotation.y - (this.prevRotationY !== undefined ? this.prevRotationY : this.rotation.y);
             const factor = -5.0; // negative so fins move opposite to yaw
-            let finAngle = yawDelta * factor;
             const maxAngle = 0.6; // clamp angle (~34 degrees)
+            let finAngle = yawDelta * factor;
             finAngle = Math.max(-maxAngle, Math.min(maxAngle, finAngle));
-            // apply: tweak axes so fins show visually pleasing motion
-            this.finV.rotation.x = Math.PI/2 + finAngle; // vertical fin tilt
-            this.finH.rotation.z = Math.PI/2 - finAngle; // horizontal fin twist
+            // target rotations
+            const targetV = Math.PI / 2 + finAngle; // vertical fin target
+            const targetH = Math.PI / 2 - finAngle; // horizontal fin target
+            // smooth toward target using lerp based on delta (use small factor for smoothness)
+            const t = (typeof delta === 'number' && delta > 0) ? Math.min(1, 6 * delta) : 0.2;
+            this.finV.rotation.x = THREE.MathUtils.lerp(this.finV.rotation.x, targetV, t);
+            this.finH.rotation.z = THREE.MathUtils.lerp(this.finH.rotation.z, targetH, t);
             this.prevRotationY = this.rotation.y;
         }
     }
