@@ -49,7 +49,7 @@ class MySubmarine extends THREE.Object3D {
         
         // Vertical part
         const verticalTube = new THREE.Mesh(tubeGeometry, tubeMaterial);
-        verticalTube.position.set(0, this.bodyRadius - 0.1, 0);
+        verticalTube.position.set(0, this.bodyRadius - 0.15, 0);
         periscopeGroup.add(verticalTube);
         
         // Horizontal part
@@ -57,10 +57,34 @@ class MySubmarine extends THREE.Object3D {
         horizontalTube.rotation.x = Math.PI / 2;
         horizontalTube.scale.setY(0.5); // shorter horizontal part
         horizontalTube.rotation.z = Math.PI / 2;
-        horizontalTube.position.set(0.2, this.bodyRadius + 0.25, 0);
+        horizontalTube.position.set(0.2, this.bodyRadius + 0.2, 0);
         periscopeGroup.add(horizontalTube);
+
+        // periscope glass
+        const periscopeGlassGeometry = new THREE.SphereGeometry(0.04, 16);
+        const periscopeGlassMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0x0000FF,
+            transparent: true,
+            opacity: 0.75,
+            side: THREE.DoubleSide
+        });
+
+        const periscopeGlass = new THREE.Mesh(periscopeGlassGeometry, periscopeGlassMaterial);
+        periscopeGlass.rotation.y = Math.PI / 2;
+        periscopeGlass.position.set(0.4, this.bodyRadius + 0.2, 0);
+        periscopeGroup.add(periscopeGlass);
         
         periscopeGroup.position.set(0, this.bodyRadius, 0);
+        // Store periscope group for rotation and position control
+        this.periscopeGroup = periscopeGroup;
+        // Periscope rotation parameters
+        this.periscopeRotationY = 0; // left/right rotation
+        this.periscopeRotationSpeed = 0.05; // radians per frame
+        this.maxPeriscopeRotation = Math.PI;
+        // Periscope vertical position offset
+        this.periscopeYOffset = 0;
+        this.maxPeriscopeYOffset = 0.3;
+        this.periscopeYSpeed = 0.02; // units per frame
         this.add(periscopeGroup);
 
         // Create the window
@@ -200,6 +224,25 @@ class MySubmarine extends THREE.Object3D {
         if (keysPressed['l'] || keysPressed['L']) {
             this.verticalSpeed = Math.max(-this.maxVerticalSpeed, this.verticalSpeed - this.acceleration);
         }
+
+        // Left/Right arrows (ArrowLeft/ArrowRight)
+        if (keysPressed['ArrowLeft']) {
+            this.periscopeRotationY = Math.min(this.maxPeriscopeRotation, this.periscopeRotationY + this.periscopeRotationSpeed);
+        }
+        if (keysPressed['ArrowRight']) {
+            this.periscopeRotationY = Math.max(-this.maxPeriscopeRotation, this.periscopeRotationY - this.periscopeRotationSpeed);
+        }
+        // Up/Down arrows (ArrowUp/ArrowDown) - move periscope vertically
+        if (keysPressed['ArrowUp']) {
+            this.periscopeYOffset = Math.min(this.maxPeriscopeYOffset, this.periscopeYOffset + this.periscopeYSpeed);
+        }
+        if (keysPressed['ArrowDown']) {
+            this.periscopeYOffset = Math.max(-this.maxPeriscopeYOffset, this.periscopeYOffset - this.periscopeYSpeed);
+        }
+
+        // Apply periscope rotations and position
+        this.periscopeGroup.rotation.y = this.periscopeRotationY;
+        this.periscopeGroup.position.y = this.bodyRadius + this.periscopeYOffset;
     }
 }
 
