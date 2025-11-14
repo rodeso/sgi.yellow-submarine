@@ -147,22 +147,23 @@ class MySubmarine extends THREE.Object3D {
             side: THREE.DoubleSide  // make fin visible from both sides
         });
 
-        const finGeometry = new THREE.BufferGeometry();
-        finGeometry.setAttribute('position', new THREE.BufferAttribute(finVertices, 3));
-        finGeometry.computeVertexNormals();
-        const finV = new THREE.Mesh(finGeometry, finMaterial);
-        this.add(finV);
+    const finGeometry = new THREE.BufferGeometry();
+    finGeometry.setAttribute('position', new THREE.BufferAttribute(finVertices, 3));
+    finGeometry.computeVertexNormals();
+    // expose fins as instance properties so they can be animated
+    this.finV = new THREE.Mesh(finGeometry, finMaterial);
+    this.add(this.finV);
 
-        finV.rotation.x = Math.PI/2;
-        finV.position.set(-1.7, -0.75, 0);
-        finV.rotation.z = Math.PI/2;
+    this.finV.rotation.x = Math.PI/2;
+    this.finV.position.set(-1.7, -0.75, 0);
+    this.finV.rotation.z = Math.PI/2;
 
-        const finH = new THREE.Mesh(finGeometry, finMaterial);
-        finH.rotation.z = Math.PI/2;
-        finH.position.set(-1.25, 0, 1.4);
-        finH.scale.set(2, 2, 1.75);
+    this.finH = new THREE.Mesh(finGeometry, finMaterial);
+    this.finH.rotation.z = Math.PI/2;
+    this.finH.position.set(-1.25, 0, 1.4);
+    this.finH.scale.set(2, 2, 1.75);
 
-        this.add(finH);
+    this.add(this.finH);
 
 
         // Create camera mount point at the tip of the periscope glass
@@ -194,6 +195,19 @@ class MySubmarine extends THREE.Object3D {
         }
         if (Math.abs(this.verticalSpeed) > 0) {
             this.verticalSpeed *= (1 - this.deceleration);
+        }
+
+        // Animate fins: rotate opposite to yaw changes to simulate control surface response
+        if (this.finV && this.finH) {
+            const yawDelta = this.rotation.y - (this.prevRotationY !== undefined ? this.prevRotationY : this.rotation.y);
+            const factor = -5.0; // negative so fins move opposite to yaw
+            let finAngle = yawDelta * factor;
+            const maxAngle = 0.6; // clamp angle (~34 degrees)
+            finAngle = Math.max(-maxAngle, Math.min(maxAngle, finAngle));
+            // apply: tweak axes so fins show visually pleasing motion
+            this.finV.rotation.x = Math.PI/2 + finAngle; // vertical fin tilt
+            this.finH.rotation.z = Math.PI/2 - finAngle; // horizontal fin twist
+            this.prevRotationY = this.rotation.y;
         }
     }
 
