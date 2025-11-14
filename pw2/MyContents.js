@@ -569,12 +569,12 @@ class MyContents  {
         }
 
         if (this.app.activeCameraName === 'Submarine' && this.submarine) {
-            const rotY = this.submarine.rotation.y;
+            const rotY = this.submarine.rotation.y + this.submarine.periscopeGroup.rotation.y;
             const cosY = Math.cos(rotY);
             const sinY = Math.sin(rotY);
 
             const targetPos = this.submarine.position.clone().add(new THREE.Vector3(10*cosY, 0, -10*sinY));
-            const SubPos = this.submarine.position.clone().add(new THREE.Vector3(0, 1, 0));
+            const SubPos = this.submarine.periscopeGroup.position.clone().add(this.submarine.position).add(new THREE.Vector3(cosY * 0.35, 0.7, -sinY * 0.35));
 
             this.app.camera.position.copy(SubPos);
             this.app.camera.lookAt(targetPos);

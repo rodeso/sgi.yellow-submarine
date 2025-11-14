@@ -34,7 +34,7 @@ class MySubmarine extends THREE.Object3D {
         // Create the hatch (vertical cylinder)
         const hatchGeometry = new THREE.CylinderGeometry(0.2, 0.2, 0.5, 32);
         const hatchMaterial = new THREE.MeshPhongMaterial({ 
-            color: 0x444444,
+            color: 0xFF0000,
             specular: 0x111111,
             shininess: 50
         });
@@ -141,7 +141,7 @@ class MySubmarine extends THREE.Object3D {
         ]);
                 
         const finMaterial = new THREE.MeshPhongMaterial({ 
-            color: 0xFFFF00,
+            color: 0xFF0000,
             specular: 0x111111,
             shininess: 50,
             side: THREE.DoubleSide  // make fin visible from both sides
@@ -165,10 +165,10 @@ class MySubmarine extends THREE.Object3D {
         this.add(finH);
 
 
-        // Create camera mount point slightly above and behind periscope
+        // Create camera mount point at the tip of the periscope glass
         this.cameraMount = new THREE.Object3D();
-        this.cameraMount.position.set(0.2, this.bodyRadius + 0.25, 0.1);
-        this.add(this.cameraMount);
+        this.cameraMount.position.set(0.4, 0, 0); // positioned at periscope glass tip
+        this.periscopeGroup.add(this.cameraMount); // attach to periscope group so it rotates with it
 
         // Initialize position
         this.position.set(options.x || 0, options.y || 2, options.z || 0);
