@@ -19,7 +19,7 @@ class MyFlock {
 
     this.group = new THREE.Group();
     this.boids = []; // { fish: MyFish, vel: Vector3 }
-  this.avoidTargets = []; // { target: Object3D, radius: number, weight: number }
+    this.avoidTargets = []; // { target: Object3D, radius: number, weight: number }
 
     // create boids with varied color, size and speed
     for (let i = 0; i < this.count; i++) {
