@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import { MyApp } from './MyApp.js';
 import { MyContents } from './MyContents.js';
+import { MyFlock } from './MyFlock.js';
 
 /**
     This class customizes the gui interface for the app
@@ -164,6 +165,59 @@ class MyGuiInterface  {
                 this.contents.spotLightHelper.update(); 
             });
         spotLightFolder.close();
+
+        // Flock folder - controls for boids
+        const flockFolder = this.datgui.addFolder('Flock');
+        const flock = this.contents.flock;
+        const flockGui = {
+            count: flock ? flock.boids.length : 24,
+            maxSpeed: flock ? flock.maxSpeed : 1.5,
+            maxForce: flock ? flock.maxForce : 0.5,
+            perception: flock ? flock.perception : 1.2,
+            separationDist: flock ? flock.separationDist : 0.5,
+            wSeparation: flock ? flock.wSeparation : 1.5,
+            wAlignment: flock ? flock.wAlignment : 1.0,
+            wCohesion: flock ? flock.wCohesion : 1.0,
+            spawnRadius: flock ? flock.spawnRadius : 3.0,
+            recreate: () => {
+                // remove existing flock group if present
+                try {
+                    if (this.contents.flock && this.contents.flock.group) {
+                        this.contents.fishGroup.remove(this.contents.flock.group);
+                    }
+                } catch (e) {
+                    console.warn('Error removing old flock group', e);
+                }
+                // create new flock with current params
+                const opts = {
+                    app: this.app,
+                    count: Math.max(1, Math.floor(flockGui.count)),
+                    center: new THREE.Vector3(0, 1.2, 0),
+                    spawnRadius: flockGui.spawnRadius,
+                    maxSpeed: flockGui.maxSpeed,
+                    maxForce: flockGui.maxForce,
+                    perception: flockGui.perception,
+                    separationDist: flockGui.separationDist,
+                    wSeparation: flockGui.wSeparation,
+                    wAlignment: flockGui.wAlignment,
+                    wCohesion: flockGui.wCohesion
+                };
+                this.contents.flock = new MyFlock(opts);
+                this.contents.fishGroup.add(this.contents.flock.group);
+            }
+        };
+
+        flockFolder.add(flockGui, 'count', 1, 200, 1).name('count');
+        flockFolder.add(flockGui, 'spawnRadius', 0.1, 10, 0.1).name('spawn radius');
+        flockFolder.add(flockGui, 'maxSpeed', 0.1, 5.0, 0.05).name('max speed').onChange((v) => { if (this.contents.flock) this.contents.flock.maxSpeed = v; });
+        flockFolder.add(flockGui, 'maxForce', 0.01, 2.0, 0.01).name('max force').onChange((v) => { if (this.contents.flock) this.contents.flock.maxForce = v; });
+        flockFolder.add(flockGui, 'perception', 0.1, 5.0, 0.1).name('perception').onChange((v) => { if (this.contents.flock) this.contents.flock.perception = v; });
+        flockFolder.add(flockGui, 'separationDist', 0.01, 2.0, 0.01).name('separation dist').onChange((v) => { if (this.contents.flock) this.contents.flock.separationDist = v; });
+        flockFolder.add(flockGui, 'wSeparation', 0.0, 5.0, 0.05).name('weight separation').onChange((v) => { if (this.contents.flock) this.contents.flock.wSeparation = v; });
+        flockFolder.add(flockGui, 'wAlignment', 0.0, 5.0, 0.05).name('weight alignment').onChange((v) => { if (this.contents.flock) this.contents.flock.wAlignment = v; });
+        flockFolder.add(flockGui, 'wCohesion', 0.0, 5.0, 0.05).name('weight cohesion').onChange((v) => { if (this.contents.flock) this.contents.flock.wCohesion = v; });
+        flockFolder.add(flockGui, 'recreate').name('Recreate Flock');
+        flockFolder.open();
     }
 }
 

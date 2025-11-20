@@ -5,6 +5,7 @@ import { MyBubble } from './MyBubble.js';
 import { MyFish } from './MyFish.js';
 import { MyCoral } from './MyCoral.js';
 import { MySubmarine } from './MySubmarine.js';
+import { MyFlock } from './MyFlock.js';
 
 /**
  *  This class contains the contents of out application
@@ -180,10 +181,11 @@ class MyContents  {
             this.spawnRandomBubble();
         }
 
-        // spawn fishes until pool reaches maxFish; spawnRandomFish may create clusters of multiple fishes
-        while (this.fishPool.length < this.maxFish) {
-            this.spawnRandomFish();
-        }
+        // Previously the project spawned many fish and clusters.
+        // Replace that with a single boids-style flock (demo style).
+        // Create a flock using MyFlock which will manage fish movement and animation.
+        this.flock = new MyFlock({ app: this.app, count: Math.min(64, this.maxFish), center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 3.0 });
+        this.fishGroup.add(this.flock.group);
 
         // Create and add submarine
         this.submarine = new MySubmarine();
@@ -247,168 +249,9 @@ class MyContents  {
     }
 
     spawnRandomFish() {
-        // choose random x,z inside floor area (approx -8..8)
-        const area = 8;
-        const x = (Math.random() * 2 - 1) * area;
-        const z = (Math.random() * 2 - 1) * area;
-        const y = Math.random() * 2 + 0.5; // above ground
-
-        const basePos = new THREE.Vector3(x, y, z);
-
-        // randomize overall size (scale) and derive body/tail proportions from it
-        const size = 0.06 + Math.random() * 0.30; // 0.06 .. 0.36
-        const bodyLength = Math.max(0.25, size * 0.9);
-        const bodyWidth  = Math.max(0.06, size * 0.9);
-        const bodyHeight = Math.max(0.06, size * 1.4);
-        const tailLength = Math.max(0.12, size * 2.2);
-        const tailWidth  = Math.max(0.04, size * 0.45);
-        const tailHeight = Math.max(0.06, size * 0.75);
-
-        // Most fishes are spawned as clusters sharing a common path and characteristics.
-        const remaining = Math.max(0, this.maxFish - this.fishPool.length);
-        // Determine whether to spawn a cluster: prefer clusters when many slots remain
-        const preferCluster = remaining >= 6; // if room for at least 6, prefer cluster
-        const clusterChance = preferCluster ? 0.9 : 0.6; // high chance to create cluster
-        if (remaining > 1 && Math.random() < clusterChance) {
-            // cluster size between 6 and up to min(20, remaining)
-            const minCluster = 6;
-            const maxCluster = Math.min(20, remaining);
-            let clusterSize;
-            if (maxCluster <= minCluster) {
-                clusterSize = Math.max(2, maxCluster);
-            } else {
-                const extra = maxCluster - minCluster;
-                clusterSize = minCluster + Math.floor(Math.random() * (extra + 1));
-            }
-            clusterSize = Math.max(2, Math.min(clusterSize, remaining));
-            const cluster = new THREE.Group();
-            cluster.name = 'FishCluster';
-            // Shared cluster characteristics
-            const clusterSpeed = 0.6 + Math.random() * 1.4; // shared speed
-            const clusterSizeScale = size; // base size for cluster fishes
-            const clusterColor = new THREE.Color(Math.random(), Math.random(), Math.random());
-            // create a single shared path for the cluster
-            // First, create member offsets so we can shrink the area where the shared path is generated.
-            const memberOffsets = [];
-            let maxOffX = 0, maxOffY = 0, maxOffZ = 0;
-            for (let ci = 0; ci < clusterSize; ci++) {
-                const off = new THREE.Vector3((Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.5);
-                memberOffsets.push(off);
-                maxOffX = Math.max(maxOffX, Math.abs(off.x));
-                maxOffY = Math.max(maxOffY, Math.abs(off.y));
-                maxOffZ = Math.max(maxOffZ, Math.abs(off.z));
-            }
-
-            const keyCount = 5 + Math.floor(Math.random() * 4); // 5..8 keyframes for smoother motion
-            const pts = [];
-            let t = 0;
-            const pathRadius = 1.0 + Math.random() * 4.0;
-            // plane bounds (plane size 20 -> half 10). leave small margin
-            const half = 9.5;
-            const minY = 0.05;
-            const maxY = 4.0;
-
-            // reduce usable area for path generation using the cluster path radius (not single-fish size)
-            // this ensures the shared path stays inside the plane even if the cluster itself is wide
-            const reducedHalfX = Math.max(0.1, half - pathRadius);
-            const reducedHalfZ = Math.max(0.1, half - pathRadius);
-            const reducedMinY = Math.min(maxY - 0.1, minY + maxOffY);
-            const reducedMaxY = Math.max(reducedMinY + 0.1, maxY - maxOffY);
-
-            for (let k = 0; k < keyCount; k++) {
-                const angle = Math.random() * Math.PI * 2;
-                const r = pathRadius * (0.4 + Math.random() * 0.8);
-                let px = basePos.x + Math.cos(angle) * r;
-                let pz = basePos.z + Math.sin(angle) * r;
-                // clamp to reduced plane bounds so the path stays safely inside when member offsets are applied
-                px = Math.max(-reducedHalfX, Math.min(reducedHalfX, px));
-                pz = Math.max(-reducedHalfZ, Math.min(reducedHalfZ, pz));
-                let py = basePos.y + (Math.random() - 0.5) * 1.2;
-                py = Math.max(reducedMinY, Math.min(reducedMaxY, py));
-                t += 2.0 + Math.random() * 3.0;
-                pts.push({ pos: new THREE.Vector3(px, py, pz), t: t });
-            }
-
-            // create fishes inside the cluster using the precomputed offsets so they are close but not identical
-            for (let ci = 0; ci < clusterSize; ci++) {
-                const offset = memberOffsets[ci];
-                const fBase = basePos.clone().add(offset);
-                // clamp cluster members to stay inside plane bounds (full bounds)
-                const halfB = 9.5;
-                const minYB = 0.05;
-                const maxYB = 4.0;
-                fBase.x = Math.max(-halfB, Math.min(halfB, fBase.x));
-                fBase.z = Math.max(-halfB, Math.min(halfB, fBase.z));
-                fBase.y = Math.max(minYB, Math.min(maxYB, fBase.y));
-
-                const fish = new MyFish({
-                    size: clusterSizeScale * (0.8 + Math.random() * 0.4),
-                    color: clusterColor.clone().multiplyScalar(0.8 + Math.random() * 0.4),
-                    radius: 1 + Math.random() * 3,
-                    speed: clusterSpeed,
-                    basePos: fBase,
-                    bodyLength: bodyLength,
-                    bodyWidth: bodyWidth,
-                    bodyHeight: bodyHeight,
-                    tailLength: tailLength,
-                    tailWidth: tailWidth,
-                    tailHeight: tailHeight,
-                    phase: Math.random() * Math.PI * 2
-                });
-                cluster.add(fish);
-                this.fishPool.push(fish);
-                // compute explicit offset relative to first path point so setPath uses it exactly
-                const explicitOffset = fBase.clone().sub(pts[0].pos);
-                fish.setPath(pts, { loop: true, followOrientation: true, offset: explicitOffset });
-            }
-            this.fishGroup.add(cluster);
-            if (!this._fishClusters) this._fishClusters = [];
-            this._fishClusters.push({ group: cluster, path: pts });
-            return;
-        }
-
-        const fish = new MyFish({
-            size: size,
-            color: new THREE.Color(Math.random(), Math.random(), Math.random()),
-            radius: 1 + Math.random() * 3,
-            speed: 0.5 + Math.random() * 1.5,
-            basePos: basePos,
-            bodyLength: bodyLength,
-            bodyWidth: bodyWidth,
-            bodyHeight: bodyHeight,
-            tailLength: tailLength,
-            tailWidth: tailWidth,
-            tailHeight: tailHeight,
-            phase: Math.random() * Math.PI * 2
-        });
-    this.fishGroup.add(fish);
-    this.fishPool.push(fish);
-            // create a unique random path for this fish
-        const keyCount = 4 + Math.floor(Math.random() * 4); // 4..7 keyframes
-        const pts = [];
-        let t = 0;
-        const radius2 = 1.0 + Math.random() * 3.0;
-        const half = 9.5;
-        const minY = 0.05;
-        const maxY = 4.0;
-        // reduce single-fish path generation area slightly so keyframes don't sit exactly on plane edges
-        const margin = 0.5;
-        const effectiveHalf = Math.max(0.1, half - margin);
-        for (let k = 0; k < keyCount; k++) {
-            const angle = Math.random() * Math.PI * 2;
-            const r = radius2 * (0.3 + Math.random() * 0.9);
-            let px = basePos.x + Math.cos(angle) * r;
-            let pz = basePos.z + Math.sin(angle) * r;
-            px = Math.max(-effectiveHalf, Math.min(effectiveHalf, px));
-            pz = Math.max(-effectiveHalf, Math.min(effectiveHalf, pz));
-            let py = basePos.y + (Math.random() - 0.5) * 1.0; // small vertical variance
-            py = Math.max(minY, Math.min(maxY, py));
-            t += 2.0 + Math.random() * 3.0; // segment durations 2..5s
-            pts.push({ pos: new THREE.Vector3(px, py, pz), t: t });
-        }
-        // pass path with explicit offset so the fish's path offset matches the spawn placement
-        const explicitOffset = fish.position.clone().sub(pts[0].pos);
-        fish.setPath(pts, { loop: true, followOrientation: true, offset: explicitOffset });
+        // Deprecated: flocking demo replaces per-fish cluster spawning.
+        // Flocks are now managed by MyFlock and created in init().
+        return;
     }
 
     // count fish LODs and update each fish for the frame
@@ -532,26 +375,13 @@ class MyContents  {
             this.bubble.update(delta);
         }
 
-        // update fish animation (keep the per-fish update loop here) and produce LOD counts
+        // Update flock (boids) if present. This replaces the previous per-fish cluster/path logic.
         let lowPolyCount = 0;
         let fullCount = 0;
-        for (let i = 0; i < this.fishPool.length; ++i) {
-            const f = this.fishPool[i];
-            if (f) f.update(delta);
-            // Prefer to read LOD tag from visible LOD child if present
-            let lodTag = null;
-            if (f && f.lod && Array.isArray(f.lod.children) && f.lod.children.length > 0) {
-                const visibleChild = f.lod.children.find(c => c.visible || c.userData._active);
-                if (visibleChild && visibleChild.userData && visibleChild.userData.lod) {
-                    lodTag = visibleChild.userData.lod;
-                }
-            }
-            // Fallback to convenience mesh userData
-            if (lodTag === null && f && f.mesh && f.mesh.userData && f.mesh.userData.lod) {
-                lodTag = f.mesh.userData.lod;
-            }
-            if (lodTag === 'low') lowPolyCount++;
-            else if (lodTag === 'full') fullCount++;
+        if (this.flock) {
+            this.flock.update(delta);
+            // rough LOD tally: count all boids as 'full' for now
+            fullCount = this.flock.boids.length;
         }
 
         for (let i = 0; i < this.coralPool.length; ++i) {
