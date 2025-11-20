@@ -19,6 +19,7 @@ class MyFlock {
 
     this.group = new THREE.Group();
     this.boids = []; // { fish: MyFish, vel: Vector3 }
+  this.avoidTargets = []; // { target: Object3D, radius: number, weight: number }
 
     // create boids with varied color, size and speed
     for (let i = 0; i < this.count; i++) {
@@ -40,6 +41,16 @@ class MyFlock {
       this.group.add(fish);
       this.boids.push({ fish, vel });
     }
+  }
+
+  /**
+   * Add an object to avoid
+   * @param {THREE.Object3D} target
+   * @param {number} radius distance within which boids try to avoid
+   * @param {number} weight strength of avoidance
+   */
+  addAvoidTarget(target, radius = 2.0, weight = 2.5) {
+    this.avoidTargets.push({ target, radius, weight });
   }
 
   // limit vector length
@@ -78,7 +89,7 @@ class MyFlock {
         }
       }
 
-      if (total > 0) {
+  if (total > 0) {
         // Separation
         steerSeparation.divideScalar(total);
         if (steerSeparation.lengthSq() > 0) {
@@ -99,12 +110,37 @@ class MyFlock {
           this._limit(steerCohesion, this.maxForce);
         }
       }
+      // avoidance for dangerous targets (e.g., submarine)
+      let steerAvoid = new THREE.Vector3();
+      let avoidCount = 0;
+      if (this.avoidTargets && this.avoidTargets.length > 0) {
+        for (let at of this.avoidTargets) {
+          if (!at || !at.target) continue;
+          const targetPos = new THREE.Vector3();
+          // use world position (handles nested objects)
+          at.target.getWorldPosition(targetPos);
+          const dT = posi.distanceTo(targetPos);
+          if (dT > 0 && dT < (at.radius || 2.0)) {
+            const diffT = posi.clone().sub(targetPos).normalize().divideScalar(dT);
+            steerAvoid.add(diffT.multiplyScalar(at.weight || 1.0));
+            avoidCount++;
+          }
+        }
+      }
 
       // combine forces and integrate
       const accel = new THREE.Vector3();
       accel.add(steerSeparation.multiplyScalar(this.wSeparation));
       accel.add(steerAlignment.multiplyScalar(this.wAlignment));
       accel.add(steerCohesion.multiplyScalar(this.wCohesion));
+
+      if (avoidCount > 0) {
+        steerAvoid.divideScalar(avoidCount);
+        // convert to steering
+        steerAvoid.normalize().multiplyScalar(this.maxSpeed).sub(vel_i);
+        this._limit(steerAvoid, this.maxForce * 3.0);
+        accel.add(steerAvoid);
+      }
 
       // small random jitter to break symmetry
       const jitter = (Math.random() - 0.5) * 0.08;
@@ -117,7 +153,7 @@ class MyFlock {
       this._limit(vel_i, this.maxSpeed);
 
       // containment: pre-emptive steering near edges
-      const bounds = 9.5;
+      const bounds = 12;
       const margin = 2.0;
       let nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
       nextPos.y = Math.max(0.05, Math.min(4.0, nextPos.y));
