@@ -46,7 +46,7 @@ class MyContents  {
 
         // multiple fish
         this.fishPool = [];
-        this.maxFish = 100;          // pool size
+        this.maxFish = 80;          // pool size
         this.initialFish = 5;       // spawn at init
         this.spawnFishInterval = 0.25;     // seconds between spawns (if using incremental spawning)
 
@@ -184,7 +184,7 @@ class MyContents  {
         // Previously the project spawned many fish and clusters.
         // Replace that with a single boids-style flock (demo style).
         // Create a flock using MyFlock which will manage fish movement and animation.
-        this.flock = new MyFlock({ app: this.app, count: Math.min(64, this.maxFish), center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 3.0 });
+        this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 3.0 });
         this.fishGroup.add(this.flock.group);
 
         // Create and add submarine
@@ -246,12 +246,6 @@ class MyContents  {
         coral.position.set(cx, cy, cz);
         this.coralsGroup.add(coral);
         this.coralPool.push(coral);
-    }
-
-    spawnRandomFish() {
-        // Deprecated: flocking demo replaces per-fish cluster spawning.
-        // Flocks are now managed by MyFlock and created in init().
-        return;
     }
 
     // count fish LODs and update each fish for the frame

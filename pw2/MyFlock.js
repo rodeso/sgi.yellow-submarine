@@ -4,33 +4,39 @@ import { MyFish } from './MyFish.js';
 class MyFlock {
   constructor(options = {}) {
     this.app = options.app || null;
-    this.count = options.count || 20;
+    this.count = options.count || 60;
     this.center = options.center ? options.center.clone() : new THREE.Vector3(0, 1, 0);
     this.spawnRadius = options.spawnRadius || 2.0;
     this.maxSpeed = options.maxSpeed || 1.5;
     this.maxForce = options.maxForce || 0.5;
-    this.perception = options.perception || 1.2; // neighbor radius
-    this.separationDist = options.separationDist || 0.5; // desired separation
+    this.perception = options.perception || 0.9; // neighbor radius
+    this.separationDist = options.separationDist || 1.8; // desired separation
 
     // rule weights
     this.wSeparation = options.wSeparation ?? 1.5;
     this.wAlignment = options.wAlignment ?? 1.0;
-    this.wCohesion = options.wCohesion ?? 1.0;
+    this.wCohesion = options.wCohesion ?? 1.5;
 
     this.group = new THREE.Group();
     this.boids = []; // { fish: MyFish, vel: Vector3 }
 
-    // create boids
+    // create boids with varied color, size and speed
     for (let i = 0; i < this.count; i++) {
       const pos = new THREE.Vector3(
         this.center.x + (Math.random() * 2 - 1) * this.spawnRadius,
         this.center.y + (Math.random() * 0.5),
         this.center.z + (Math.random() * 2 - 1) * this.spawnRadius
       );
-      const fish = new MyFish({ size: 0.15, basePos: pos, phase: Math.random() * Math.PI * 2 });
+      // vary size and color per fish
+      const size = 0.08 + Math.random() * 0.18; // 0.08 .. 0.26
+      const hue = Math.random() * 0.7 + 0.1; // avoid too dark
+      const color = new THREE.Color().setHSL(hue, 0.6, 0.5);
+      const speedFactor = 0.6 + Math.random() * 0.8; // 0.6 .. 1.4
+      const fish = new MyFish({ size: size, color: color, basePos: pos, phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * speedFactor });
       fish.position.copy(pos);
-      // initial random velocity
-      const vel = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.2) * 0.1, (Math.random() - 0.5)).normalize().multiplyScalar(this.maxSpeed * 0.5);
+      // initial random velocity with varied speed
+      const dir = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.2) * 0.1, (Math.random() - 0.5)).normalize();
+      const vel = dir.multiplyScalar(this.maxSpeed * (0.4 + Math.random() * 0.8));
       this.group.add(fish);
       this.boids.push({ fish, vel });
     }
@@ -41,7 +47,6 @@ class MyFlock {
     const l = vec.length();
     if (l > max) vec.multiplyScalar(max / l);
   }
-
   update(delta) {
     if (!delta) return;
     // simple spatial neighbor search O(n^2) - acceptable for small counts
@@ -61,12 +66,13 @@ class MyFlock {
         const posj = bj.fish.position;
         const d = posi.distanceTo(posj);
         if (d < this.perception && d > 0) {
-          // separation
-          const diff = posi.clone().sub(posj).normalize().divideScalar(d); // stronger when closer
+          // separation (push away, stronger when closer)
+          const diff = posi.clone().sub(posj);
+          diff.divideScalar(d || 1);
           steerSeparation.add(diff);
-          // alignment
+          // alignment (match velocity)
           steerAlignment.add(bj.vel);
-          // cohesion
+          // cohesion (move toward average position)
           steerCohesion.add(posj);
           total++;
         }
@@ -81,54 +87,62 @@ class MyFlock {
         }
 
         // Alignment
-        steerAlignment.divideScalar(total).normalize().multiplyScalar(this.maxSpeed).sub(vel_i);
+        steerAlignment.divideScalar(total);
+        steerAlignment.normalize().multiplyScalar(this.maxSpeed).sub(vel_i);
         this._limit(steerAlignment, this.maxForce);
 
         // Cohesion
         steerCohesion.divideScalar(total);
-        steerCohesion = steerCohesion.sub(posi);
+        steerCohesion.sub(posi);
         if (steerCohesion.lengthSq() > 0) {
           steerCohesion.normalize().multiplyScalar(this.maxSpeed).sub(vel_i);
           this._limit(steerCohesion, this.maxForce);
         }
       }
 
-      // combine
+      // combine forces and integrate
       const accel = new THREE.Vector3();
       accel.add(steerSeparation.multiplyScalar(this.wSeparation));
       accel.add(steerAlignment.multiplyScalar(this.wAlignment));
       accel.add(steerCohesion.multiplyScalar(this.wCohesion));
 
+      // small random jitter to break symmetry
+      const jitter = (Math.random() - 0.5) * 0.08;
+      accel.add(new THREE.Vector3((Math.random() - 0.5) * jitter, (Math.random() - 0.5) * jitter * 0.2, (Math.random() - 0.5) * jitter));
+
       // integrate velocity
       vel_i.add(accel.multiplyScalar(delta));
-      // limit speed
+      // small damping
+      vel_i.multiplyScalar(0.985);
       this._limit(vel_i, this.maxSpeed);
 
-      // containment: keep boids inside a rectangular area (don't wrap)
-      const bounds = 9.5; // half-size of the plane area
-      const nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
-      // clamp Y to scene limits
+      // containment: pre-emptive steering near edges
+      const bounds = 9.5;
+      const margin = 2.0;
+      let nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
       nextPos.y = Math.max(0.05, Math.min(4.0, nextPos.y));
 
-      // If boid is outside bounds on X or Z, apply a steering force toward the scene center
-      const outX = nextPos.x < -bounds || nextPos.x > bounds;
-      const outZ = nextPos.z < -bounds || nextPos.z > bounds;
-      if (outX || outZ) {
-        // desired is vector toward center (preserve current Y for smoothness)
-        const centerPos = new THREE.Vector3(this.center.x, nextPos.y, this.center.z);
-        const desired = centerPos.clone().sub(posi).normalize().multiplyScalar(this.maxSpeed);
-        const steerBack = desired.sub(vel_i);
-        this._limit(steerBack, this.maxForce * 2.0); // allow a bit stronger correction
-        // apply corrective acceleration directly to velocity (scaled by delta)
-        vel_i.add(steerBack.multiplyScalar(delta * 1.5));
-        // clamp speed after correction
+      const steerEdge = new THREE.Vector3();
+      const distToPosX = bounds - nextPos.x;
+      const distToNegX = nextPos.x + bounds;
+      const distToPosZ = bounds - nextPos.z;
+      const distToNegZ = nextPos.z + bounds;
+
+      if (distToPosX < margin) steerEdge.x -= (margin - distToPosX) / margin;
+      if (distToNegX < margin) steerEdge.x += (margin - distToNegX) / margin;
+      if (distToPosZ < margin) steerEdge.z -= (margin - distToPosZ) / margin;
+      if (distToNegZ < margin) steerEdge.z += (margin - distToNegZ) / margin;
+
+      if (steerEdge.lengthSq() > 1e-6) {
+        steerEdge.normalize().multiplyScalar(this.maxSpeed).sub(vel_i);
+        this._limit(steerEdge, this.maxForce * 2.0);
+        vel_i.add(steerEdge.multiplyScalar(delta * 1.2));
         this._limit(vel_i, this.maxSpeed);
-        // recompute nextPos after correction
-        nextPos.copy(posi.clone().add(vel_i.clone().multiplyScalar(delta)));
-        // clamp X/Z to bounds so boids don't stick outside
-        nextPos.x = Math.max(-bounds, Math.min(bounds, nextPos.x));
-        nextPos.z = Math.max(-bounds, Math.min(bounds, nextPos.z));
+        nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
       }
+
+      nextPos.x = Math.max(-bounds, Math.min(bounds, nextPos.x));
+      nextPos.z = Math.max(-bounds, Math.min(bounds, nextPos.z));
 
       bi.fish.position.copy(nextPos);
 
