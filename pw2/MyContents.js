@@ -191,7 +191,7 @@ class MyContents  {
         this.submarine = new MySubmarine();
         this.app.scene.add(this.submarine);
     // register submarine as a danger target so flock will avoid it
-    if (this.flock) this.flock.addAvoidTarget(this.submarine, 3.0, 3.0);
+    if (this.flock) this.flock.addAvoidTarget(this.submarine, 4.0, 4.0);
     
         console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
 
