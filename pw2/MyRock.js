@@ -11,7 +11,6 @@ class MyRock extends THREE.Object3D {
         super();
         this.type = 'Group';
         const size = options.size || 1;
-        const detail = options.detail || 2;
         const rockTexture = options.rockTexture || null;
 
         // Rock geometry

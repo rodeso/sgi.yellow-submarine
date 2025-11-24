@@ -2,13 +2,12 @@ import * as THREE from 'three';
 import { MyAxis } from './MyAxis.js';
 import { MyRock } from './MyRock.js';
 import { MyBubble } from './MyBubble.js';
-import { MyFish } from './MyFish.js';
 import { MyCoral } from './MyCoral.js';
 import { MySubmarine } from './MySubmarine.js';
 import { MyFlock } from './MyFlock.js';
 
 /**
- *  This class contains the contents of out application
+ *  This class contains the contents of our application
  */
 class MyContents  {
 
@@ -31,8 +30,8 @@ class MyContents  {
         // logging throttle for debug output (seconds)
         this._logTimer = 0;
         this._logInterval = 0.5;
-    // track real time for logging so logs can appear even when animations are paused
-    this._lastLogTime = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+        // track real time for logging so logs can appear even when animations are paused
+        this._lastLogTime = (typeof performance !== 'undefined') ? performance.now() : Date.now();
 
         // clock for per-frame delta used by bubbles / animated objects
         this._clock = new THREE.Clock(); 
@@ -147,8 +146,6 @@ class MyContents  {
         this.spotLightHelper.visible = false; // Hide helper by default
         this.app.scene.add( this.spotLightHelper )
 
-
-
         // Create a Plane Mesh with basic material (floor/background)
         let plane = new THREE.PlaneGeometry( 20, 20 );
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
@@ -165,12 +162,10 @@ class MyContents  {
         this.app.scene.add(this.fishGroup);
         this.app.scene.add(this.bubblesGroup);
 
-            // create and add a rock to the scene
+        // create and add a rock to the scene
         const rock = new MyRock({ size: 0.5, detail: 0, rockTexture: this.rockTexture });
         rock.position.set(1, 0.2, 1);
         this.rocksGroup.add(rock);
-
-    
 
         for (let i = 0; i < this.maxCorals; ++i) {
             this.spawnRandomCoral();
@@ -181,8 +176,6 @@ class MyContents  {
             this.spawnRandomBubble();
         }
 
-        // Previously the project spawned many fish and clusters.
-        // Replace that with a single boids-style flock (demo style).
         // Create a flock using MyFlock which will manage fish movement and animation.
         this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 3.0 });
         this.fishGroup.add(this.flock.group);
@@ -190,10 +183,8 @@ class MyContents  {
         // Create and add submarine
         this.submarine = new MySubmarine();
         this.app.scene.add(this.submarine);
-    // register submarine as a danger target so flock will avoid it
-    if (this.flock) this.flock.addAvoidTarget(this.submarine, 3.0, 3.0);
-    
-        console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
+        // register submarine as a danger target so flock will avoid it
+        if (this.flock) this.flock.addAvoidTarget(this.submarine, 3.0, 3.0);
 
     }
 
@@ -248,46 +239,6 @@ class MyContents  {
         coral.position.set(cx, cy, cz);
         this.coralsGroup.add(coral);
         this.coralPool.push(coral);
-    }
-
-    // count fish LODs and update each fish for the frame
-    // returns { lowPolyCount, fullCount }
-    _countFishLODAndUpdate(delta) {
-        let lowPolyCount = 0;
-        let fullCount = 0;
-        for (let i = 0; i < this.fishPool.length; ++i) {
-            const f = this.fishPool[i];
-            if (f) f.update(delta);
-            const lodTag = this._getFishLODTag(f);
-            if (lodTag === 'low') lowPolyCount++;
-            else if (lodTag === 'full') fullCount++;
-        }
-        return { lowPolyCount, fullCount };
-    }
-
-    // Throttled log helper for fish LOD summary
-    _logFishLODSummary(lowPolyCount, fullCount) {
-        const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
-        if ((now - this._lastLogTime) / 1000 >= this._logInterval) {
-            this._lastLogTime = now;
-            const total = lowPolyCount + fullCount;
-            console.log(`Fish LOD summary — total: ${total}, low-poly: ${lowPolyCount}, full: ${fullCount}`);
-        }
-    }
-
-    // return LOD tag string for a fish ('low'|'full'|null)
-    _getFishLODTag(f) {
-        if (!f) return null;
-        // Prefer to read LOD tag from visible LOD child if present
-        if (f.lod && Array.isArray(f.lod.children) && f.lod.children.length > 0) {
-            const visibleChild = f.lod.children.find(c => c.visible || c.userData._active);
-            if (visibleChild && visibleChild.userData && visibleChild.userData.lod) {
-                return visibleChild.userData.lod;
-            }
-        }
-        // Fallback to convenience mesh userData
-        if (f.mesh && f.mesh.userData && f.mesh.userData.lod) return f.mesh.userData.lod;
-        return null;
     }
     
     /**
@@ -372,12 +323,8 @@ class MyContents  {
         }
 
         // Update flock (boids) if present. This replaces the previous per-fish cluster/path logic.
-        let lowPolyCount = 0;
-        let fullCount = 0;
         if (this.flock) {
             this.flock.update(delta);
-            // rough LOD tally: count all boids as 'full' for now
-            fullCount = this.flock.boids.length;
         }
 
         for (let i = 0; i < this.coralPool.length; ++i) {
@@ -385,8 +332,6 @@ class MyContents  {
             if (c) c.update(delta);
             
         }
-        // perform throttled logging using helper (no logging inside the loop)
-        this._logFishLODSummary(lowPolyCount, fullCount);
 
         // Update submarine
         if (this.submarine) {
