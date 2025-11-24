@@ -50,6 +50,13 @@ class MyFish extends THREE.Object3D {
     this.phase = options.phase ?? Math.random() * Math.PI * 2;
   this._age = 0;
 
+  // Basic kinematic state for steering-based motion
+  this.velocity = new THREE.Vector3();
+  // Tunable movement parameters (can be tweaked from outside if needed)
+  this.maxSpeed = options.maxSpeed ?? 1.5;      // units per second
+  this.maxForce = options.maxForce ?? 3.0;      // max steering force / acceleration
+  this.pathFollowStrength = options.pathFollowStrength ?? 1.0; // weight of path steering
+
   // Path / keyframe animation
   // path: array of { pos: THREE.Vector3, t: timeInSeconds }
   this.path = null;
@@ -267,7 +274,7 @@ class MyFish extends THREE.Object3D {
         this.path.push({ pos: firstPos.clone(), t: this.path[n - 1].t + avgSeg });
       }
     }
-    this._pathTime = 0;
+  this._pathTime = 0;
     this.loopPath = options.loop !== undefined ? options.loop : true;
     this.followPathOrientation = options.followOrientation !== undefined ? options.followOrientation : true;
     // compute duration
@@ -283,6 +290,8 @@ class MyFish extends THREE.Object3D {
       }
       // ensure position aligns to path + offset (keeps current world placement)
       this.position.copy(this.path[0].pos).add(this._pathOffset);
+      // reset velocity so the fish starts following the path smoothly from here
+      this.velocity.set(0, 0, 0);
   }
 
   // sample path at time t (clamped) and return { pos, tangent }
@@ -343,38 +352,61 @@ class MyFish extends THREE.Object3D {
     if (!this.app || !this.app.timePaused) {
       this._age += delta;
 
-      // follow path if present (position + optional orientation)
+      // follow path if present using a steering / velocity model so it can
+      // later be blended with flocking or other behaviors
+      let sample = null;
       if (this.path && this._pathDuration > 0) {
         this._pathTime += delta;
-        const sample = this._samplePath(this._pathTime);
-          if (sample) {
-          // apply per-fish offset so cluster members follow the same path with an initial offset
-          const offset = this._pathOffset ? this._pathOffset : new THREE.Vector3(0,0,0);
-          // compute desired position = path sample + per-fish offset
-          const desired = sample.pos.clone().add(offset);
-          // NOTE: do NOT clamp the fish position to the plane bounds here. The plane should not
-          // act as a physical wall; instead paths must be generated inside the allowed area.
-          // Keep the position free so fish can follow generated paths naturally.
-          this.position.copy(desired);
-          if (this.followPathOrientation && sample.tangent.lengthSq() > 1e-6) {
-            // Align the fish so its local +X axis points along the path tangent.
-            // Use an 'up' projection to avoid rolling: project world-up onto plane perpendicular to tangent.
-            const xAxis = sample.tangent.clone().normalize();
-            const worldUp = new THREE.Vector3(0, 1, 0);
-            // Project worldUp onto plane orthogonal to xAxis: y' = up - (up . x) * x
-            const proj = worldUp.clone().multiplyScalar(1).sub(xAxis.clone().multiplyScalar(worldUp.dot(xAxis)));
-            let yAxis = proj.clone();
-            if (yAxis.lengthSq() < 1e-6) {
-              // tangent is parallel to worldUp; pick alternative up
-              yAxis = new THREE.Vector3(0, 0, 1).sub(xAxis.clone().multiplyScalar(new THREE.Vector3(0, 0, 1).dot(xAxis)));
-            }
-            yAxis.normalize();
-            const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
-            const m = new THREE.Matrix4();
-            m.makeBasis(xAxis, yAxis, zAxis);
-            this.quaternion.setFromRotationMatrix(m);
+        sample = this._samplePath(this._pathTime);
+        if (sample) {
+          const offset = this._pathOffset ? this._pathOffset : new THREE.Vector3(0, 0, 0);
+          const desiredPos = sample.pos.clone().add(offset);
+          const toTarget = desiredPos.sub(this.position);
+          const dist = toTarget.length();
+
+          if (dist > 1e-4) {
+            // basic "arrive" behavior: slow down when close to target
+            const desiredSpeed = this.maxSpeed * this.pathFollowStrength;
+            const desiredVel = toTarget.multiplyScalar(1 / dist).multiplyScalar(desiredSpeed);
+            const steer = desiredVel.sub(this.velocity);
+            // clamp steering force
+            const maxForce = this.maxForce;
+            const steerLen = steer.length();
+            if (steerLen > maxForce) steer.multiplyScalar(maxForce / (steerLen || 1));
+            // apply acceleration
+            this.velocity.addScaledVector(steer, delta);
           }
         }
+      }
+
+      // Integrate velocity and clamp to max speed
+      const speed = this.velocity.length();
+      if (speed > this.maxSpeed) {
+        this.velocity.multiplyScalar(this.maxSpeed / speed);
+      }
+      this.position.addScaledVector(this.velocity, delta);
+
+      // Update orientation: prefer velocity direction, fallback to path tangent
+      let forward = null;
+      if (this.velocity.lengthSq() > 1e-4) {
+        forward = this.velocity.clone().normalize();
+      } else if (sample && sample.tangent.lengthSq() > 1e-6) {
+        forward = sample.tangent.clone().normalize();
+      }
+
+      if (this.followPathOrientation && forward) {
+        const xAxis = forward;
+        const worldUp = new THREE.Vector3(0, 1, 0);
+        const proj = worldUp.clone().sub(xAxis.clone().multiplyScalar(worldUp.dot(xAxis)));
+        let yAxis = proj.clone();
+        if (yAxis.lengthSq() < 1e-6) {
+          yAxis = new THREE.Vector3(0, 0, 1).sub(xAxis.clone().multiplyScalar(new THREE.Vector3(0, 0, 1).dot(xAxis)));
+        }
+        yAxis.normalize();
+        const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+        const m = new THREE.Matrix4();
+        m.makeBasis(xAxis, yAxis, zAxis);
+        this.quaternion.setFromRotationMatrix(m);
       }
 
       // animate tail bone if skinned mesh present

@@ -129,8 +129,11 @@ class MyFlock {
           at.target.getWorldPosition(targetPos);
           const dT = posi.distanceTo(targetPos);
           if (dT > 0 && dT < (at.radius || 2.0)) {
-            const diffT = posi.clone().sub(targetPos).normalize().divideScalar(dT);
-            steerAvoid.add(diffT.multiplyScalar(at.weight || 1.0));
+            // stronger repulsion when very close, and also boost speed
+            const diffT = posi.clone().sub(targetPos).normalize();
+            const closeFactor = 1.0 - (dT / (at.radius || 2.0)); // 0 (far edge) .. 1 (on top)
+            const strength = (at.weight || 1.0) * (1.0 + 4.0 * closeFactor);
+            steerAvoid.add(diffT.multiplyScalar(strength / Math.max(dT, 0.001)));
             avoidCount++;
           }
         }
@@ -144,9 +147,11 @@ class MyFlock {
 
       if (avoidCount > 0) {
         steerAvoid.divideScalar(avoidCount);
-        // convert to steering
-        steerAvoid.normalize().multiplyScalar(this.maxSpeed).sub(vel_i);
-        this._limit(steerAvoid, this.maxForce * 3.0);
+        // Make boids much faster than the submarine when close
+        // Assume submarine max speed is 5, so use 7 for boids
+        const panicSpeed = 10.0;
+        steerAvoid.normalize().multiplyScalar(panicSpeed).sub(vel_i);
+        this._limit(steerAvoid, panicSpeed * 2.0); // allow very strong force
         accel.add(steerAvoid);
       }
 

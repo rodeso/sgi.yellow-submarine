@@ -207,7 +207,7 @@ class MyGuiInterface  {
             }
         };
 
-        flockFolder.add(flockGui, 'count', 1, 200, 1).name('count');
+        flockFolder.add(flockGui, 'count', 1, 1000, 1).name('count');
         flockFolder.add(flockGui, 'spawnRadius', 0.1, 10, 0.1).name('spawn radius');
         flockFolder.add(flockGui, 'maxSpeed', 0.1, 5.0, 0.05).name('max speed').onChange((v) => { if (this.contents.flock) this.contents.flock.maxSpeed = v; });
         flockFolder.add(flockGui, 'maxForce', 0.01, 2.0, 0.01).name('max force').onChange((v) => { if (this.contents.flock) this.contents.flock.maxForce = v; });
