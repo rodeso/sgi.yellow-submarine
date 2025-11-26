@@ -21,8 +21,19 @@ class MyFlock {
     this.groupCount = options.groupCount || 1;
     this.groupSize = options.groupSize || this.count;
   this.groupSpread = options.groupSpread || Math.max(2.0, this.spawnRadius);
+  // leaders: one leader per group
+  this.leaders = [];
+  this.leaderRadius = options.leaderRadius || 3.0; // units within which attraction applies
+  this.leaderWeight = options.leaderWeight || 3; // default attraction weight (smaller than avoidance)
+  this.leaderPaths = options.leaderPaths || null; // optional array of keyframes per leader
+  this.leaderNeighborWeight = options.leaderNeighborWeight ?? 1.0; // weight when counting leaders as neighbors
   // how tightly fish are clustered around their group's center
   this.intraGroupRadius = options.intraGroupRadius ?? Math.min(1.0, this.spawnRadius * 0.25);
+  // per-group path guidance (blend with flocking)
+  this.groupPaths = options.groupPaths || null; // optional array of keyframe arrays per group
+  this.pathWeight = options.pathWeight ?? 0.3; // how strongly boids follow group path
+  this.groupPathSpeeds = options.groupPathSpeeds || null; // optional per-group time scale
+  this._groupPathTimes = [];
 
     this.group = new THREE.Group();
     this.boids = [];
@@ -32,6 +43,8 @@ class MyFlock {
     if (this.groupCount > 1) {
       this.count = this.groupCount * this.groupSize;
     }
+    
+    
 
     const groupCenters = [];
     if (this.groupCount > 1) {
@@ -87,9 +100,88 @@ class MyFlock {
         const dir = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.2) * 0.1, (Math.random() - 0.5)).normalize();
         const vel = dir.multiplyScalar(this.maxSpeed * (0.4 + Math.random() * 0.8));
         this.group.add(fish);
-        this.boids.push({ fish, vel });
+        this.boids.push({ fish, vel, group: g });
       }
     }
+
+    // Create one leader per group. Leaders are visible MyFish instances, slightly larger,
+    // follow keyframed paths, and are not part of the boid list.
+    for (let g = 0; g < groupCenters.length; g++) {
+      const lc = groupCenters[g];
+      // choose leader color distinct from group hue
+      const leaderHue = (Math.random() * 0.5) + 0.5;
+      const leaderColor = new THREE.Color().setHSL(leaderHue, 0.7, 0.55);
+      const leaderSize = 1.2; // base scale factor for leader (MyFish uses `size` scalar)
+      const leader = new MyFish({ size: leaderSize, color: leaderColor, basePos: lc.clone(), phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * 1.2 });
+      leader.position.copy(lc);
+      // assign a path: use provided leaderPaths[g] if available, otherwise generate a small circular path around lc
+      let keyframes = null;
+      if (Array.isArray(this.leaderPaths) && this.leaderPaths[g]) {
+        keyframes = this.leaderPaths[g];
+      } else {
+        // build a more random path: keyframes spread across the plane
+        const K = options.leaderKeyframeCount || 6; // number of keyframes per leader
+        // how far from the leader/group center keyframes may be placed (plane extent)
+        const planeExtent = options.leaderPlaneExtent || Math.max(8.0, this.groupSpread || this.spawnRadius || 7.0);
+        const minY = options.leaderMinY ?? 0.5;
+        const maxY = options.leaderMaxY ?? 3.5;
+        keyframes = [];
+        let tt = 0;
+        for (let k = 0; k < K; k++) {
+          // sample positions across a broad area (not strictly circular)
+          const px = lc.x + (Math.random() * 2 - 1) * planeExtent;
+          const py = THREE.MathUtils.clamp(lc.y + (Math.random() * 2 - 1) * 1.0, minY, maxY);
+          const pz = lc.z + (Math.random() * 2 - 1) * planeExtent;
+          // random time spacing so the path doesn't feel perfectly periodic
+          const dt = 1.5 + Math.random() * 2.5; // 1.5 .. 4.0 seconds
+          keyframes.push({ pos: new THREE.Vector3(px, py, pz), t: tt });
+          tt += dt;
+        }
+      }
+      if (keyframes) leader.setPath(keyframes, { loop: true, followOrientation: true, offset: new THREE.Vector3(0,0,0) });
+      this.group.add(leader);
+      this.leaders.push(leader);
+    }
+
+    // prepare group paths (generate defaults if not provided)
+    this.groupPaths = this.groupPaths || [];
+    for (let g = 0; g < groupCenters.length; g++) {
+      if (!this.groupPaths[g]) {
+        // generate a gentle loop around the group center
+        const lc = groupCenters[g];
+        const r = Math.max(0.5, Math.min(3.0, this.spawnRadius * 0.6));
+        const kfs = [];
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2;
+          const px = lc.x + Math.cos(a) * r;
+          const py = lc.y + Math.sin(a) * (r * 0.15);
+          const pz = lc.z + Math.sin(a) * r * 0.6;
+          kfs.push({ pos: new THREE.Vector3(px, py, pz), t: k * 2.0 });
+        }
+        this.groupPaths[g] = kfs;
+      }
+      this._groupPathTimes[g] = Math.random() * (this.groupPaths[g][this.groupPaths[g].length - 1].t || 6);
+    }
+  }
+
+  // Simple keyframe sampler (linear) returns { pos, tangent }
+  _sampleKeyframes(path, t) {
+    if (!Array.isArray(path) || path.length === 0) return null;
+    const n = path.length;
+    const duration = path[n - 1].t || 1.0;
+    // loop
+    t = t % duration;
+    if (t < 0) t += duration;
+    // find segment
+    let i = 0;
+    while (i < n - 1 && t > path[i + 1].t) i++;
+    const a = path[i];
+    const b = path[Math.min(i + 1, n - 1)];
+    const segDur = Math.max(1e-6, b.t - a.t);
+    const alpha = (t - a.t) / segDur;
+    const pos = new THREE.Vector3().lerpVectors(a.pos, b.pos, alpha);
+    const tangent = new THREE.Vector3().subVectors(b.pos, a.pos).normalize();
+    return { pos, tangent };
   }
 
   /**
@@ -109,6 +201,12 @@ class MyFlock {
   }
   update(delta) {
     if (!delta) return;
+    // advance leaders so their paths and animations progress
+    if (this.leaders && this.leaders.length > 0) {
+      for (let L of this.leaders) {
+        if (L && typeof L.update === 'function') L.update(delta);
+      }
+    }
     // simple spatial neighbor search O(n^2) - acceptable for small counts
     for (let i = 0; i < this.boids.length; i++) {
       const bi = this.boids[i];
@@ -135,6 +233,24 @@ class MyFlock {
           // cohesion (move toward average position)
           steerCohesion.add(posj);
           total++;
+        }
+      }
+
+      // include leaders as neighbors for separation/alignment/cohesion, weighted
+      if (this.leaders && this.leaders.length > 0) {
+        for (let L of this.leaders) {
+          if (!L) continue;
+          const lpos = L.position; // local pos in the flock group
+          const dL = posi.distanceTo(lpos);
+          if (dL < this.perception && dL > 0) {
+            const diffL = posi.clone().sub(lpos);
+            diffL.divideScalar(dL || 1).multiplyScalar(this.leaderNeighborWeight);
+            steerSeparation.add(diffL);
+            // leaders may have velocity in their MyFish object
+            if (L.velocity) steerAlignment.add(L.velocity.clone().multiplyScalar(this.leaderNeighborWeight));
+            steerCohesion.add(lpos.clone().multiplyScalar(this.leaderNeighborWeight));
+            total += this.leaderNeighborWeight;
+          }
         }
       }
 
@@ -194,6 +310,60 @@ class MyFlock {
         steerAvoid.normalize().multiplyScalar(panicSpeed).sub(vel_i);
         this._limit(steerAvoid, panicSpeed * 2.0); // allow very strong force
         accel.add(steerAvoid);
+      }
+
+  // attraction to leaders (one per group). Bounded quadratic falloff: strength increases as
+      // distance decreases, but remains stable near zero distance.
+      if (this.leaders && this.leaders.length > 0) {
+        // accumulate weighted direction vectors toward leaders (bounded quadratic falloff)
+        const sumDir = new THREE.Vector3();
+        let attractCount = 0;
+        for (let L of this.leaders) {
+          if (!L) continue;
+          const leaderPos = L.position; // local position
+          const dL = posi.distanceTo(leaderPos);
+          if (dL > 0 && dL < this.leaderRadius) {
+            const dir = leaderPos.clone().sub(posi).normalize();
+            const fall = 1 - (dL / this.leaderRadius);
+            const weightFall = fall * fall; // bounded
+            sumDir.add(dir.multiplyScalar(weightFall));
+            attractCount++;
+          }
+        }
+        if (attractCount > 0) {
+          // average direction toward leaders
+          sumDir.divideScalar(attractCount);
+          if (sumDir.lengthSq() > 1e-6) {
+            sumDir.normalize();
+            // compute a direct attraction acceleration toward leaders
+            const attractionAccel = sumDir.multiplyScalar(this.maxForce * this.leaderWeight);
+            accel.add(attractionAccel);
+          }
+        }
+      }
+
+      // path-following guidance (per-group). Blend a steering toward the group's current
+      // path sample so boids follow a smooth group-level lane while still flocking.
+      if (this.groupPaths && this.groupPaths.length > 0) {
+        const grp = bi.group || 0;
+        const path = this.groupPaths[grp];
+        if (path) {
+          // advance group's path time
+          const speedScale = (this.groupPathSpeeds && this.groupPathSpeeds[grp]) ? this.groupPathSpeeds[grp] : 1.0;
+          this._groupPathTimes[grp] = (this._groupPathTimes[grp] || 0) + delta * speedScale;
+          const sample = this._sampleKeyframes(path, this._groupPathTimes[grp]);
+          if (sample) {
+            const desiredPos = sample.pos;
+            const toPath = desiredPos.clone().sub(posi);
+            const distToPath = toPath.length();
+            if (distToPath > 1e-4) {
+              const desiredVel = toPath.normalize().multiplyScalar(this.maxSpeed);
+              const steerPath = desiredVel.sub(vel_i);
+              this._limit(steerPath, this.maxForce);
+              accel.add(steerPath.multiplyScalar(this.pathWeight));
+            }
+          }
+        }
       }
 
   // reduce vertical influence so boids prefer horizontal motion
