@@ -171,13 +171,13 @@ class MyGuiInterface  {
         const flock = this.contents.flock;
         const flockGui = {
             // 'count' is now number of groups; add fishPerGroup to control group sizes
-            groups: flock && flock.groupCount ? flock.groupCount : 1,
-            fishPerGroup: flock && flock.groupSize ? flock.groupSize : (flock ? Math.max(1, Math.floor(flock.boids.length / Math.max(1, (flock.groupCount || 1)))) : 24),
+            groups: flock && flock.groupCount ? flock.groupCount : 6,
+            fishPerGroup: flock && flock.groupSize ? flock.groupSize : (flock ? Math.max(1, Math.floor(flock.boids.length / Math.max(1, (flock.groupCount || 1)))) : 25),
             maxSpeed: flock ? flock.maxSpeed : 1.5,
             maxForce: flock ? flock.maxForce : 0.5,
             perception: flock ? flock.perception : 1.2,
             separationDist: flock ? flock.separationDist : 0.5,
-            wSeparation: flock ? flock.wSeparation : 1.5,
+            wSeparation: flock ? flock.wSeparation : 2.35,
             wAlignment: flock ? flock.wAlignment : 1.0,
             wCohesion: flock ? flock.wCohesion : 1.0,
             spawnRadius: flock ? flock.spawnRadius : 3.0,

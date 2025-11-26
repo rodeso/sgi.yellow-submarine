@@ -12,14 +12,14 @@ class MyFlock {
     this.perception = options.perception || 1.3; // neighbor radius
     this.separationDist = options.separationDist || 0.7; // desired separation
 
-    // rule weights
-    this.wSeparation = options.wSeparation ?? 1.5;
+  // rule weights
+  this.wSeparation = options.wSeparation ?? 2.35;
     this.wAlignment = options.wAlignment ?? 2.0;
     this.wCohesion = options.wCohesion ?? 1.3;
 
-    // Grouped spawning support
-    this.groupCount = options.groupCount || 1;
-    this.groupSize = options.groupSize || this.count;
+  // Grouped spawning support
+  this.groupCount = (options.groupCount !== undefined) ? options.groupCount : 6;
+  this.groupSize = (options.groupSize !== undefined) ? options.groupSize : 25;
   this.groupSpread = options.groupSpread || Math.max(2.0, this.spawnRadius);
   // leaders: one leader per group
   this.leaders = [];
@@ -111,7 +111,7 @@ class MyFlock {
       // choose leader color distinct from group hue
       const leaderHue = (Math.random() * 0.5) + 0.5;
       const leaderColor = new THREE.Color().setHSL(leaderHue, 0.7, 0.55);
-      const leaderSize = 1.2; // base scale factor for leader (MyFish uses `size` scalar)
+  const leaderSize = 0.9; // base scale factor for leader (MyFish uses `size` scalar) - reduced to be slightly smaller
       const leader = new MyFish({ size: leaderSize, color: leaderColor, basePos: lc.clone(), phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * 1.2 });
       leader.position.copy(lc);
       // assign a path: use provided leaderPaths[g] if available, otherwise generate a small circular path around lc
