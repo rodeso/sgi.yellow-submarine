@@ -17,37 +17,78 @@ class MyFlock {
     this.wAlignment = options.wAlignment ?? 2.0;
     this.wCohesion = options.wCohesion ?? 1.3;
 
-    this.group = new THREE.Group();
-    this.boids = []; // { fish: MyFish, vel: Vector3 }
-    this.avoidTargets = []; // { target: Object3D, radius: number, weight: number }
+    // Grouped spawning support
+    this.groupCount = options.groupCount || 1;
+    this.groupSize = options.groupSize || this.count;
+  this.groupSpread = options.groupSpread || Math.max(2.0, this.spawnRadius);
+  // how tightly fish are clustered around their group's center
+  this.intraGroupRadius = options.intraGroupRadius ?? Math.min(1.0, this.spawnRadius * 0.25);
 
-    // create boids with varied color, size and speed
-    for (let i = 0; i < this.count; i++) {
-      const pos = new THREE.Vector3(
-        this.center.x + (Math.random() * 2 - 1) * this.spawnRadius,
-        this.center.y + (Math.random() * 0.5),
-        this.center.z + (Math.random() * 2 - 1) * this.spawnRadius
-      );
-      // vary size and color per fish using project parameters
-      const size = 0.06 + Math.random() * 0.30; // 0.06 .. 0.36
-      const bodyLength = Math.max(0.25, size * 0.9);
-      const bodyWidth  = Math.max(0.06, size * 0.9);
-      const bodyHeight = Math.max(0.06, size * 1.4);
-      const tailLength = Math.max(0.12, size * 2.2);
-      const tailWidth  = Math.max(0.04, size * 0.45);
-      const tailHeight = Math.max(0.06, size * 0.75);
-      const hue = Math.random() * 0.7 + 0.1; // avoid too dark
-      const color = new THREE.Color().setHSL(hue, 0.6, 0.5);
-      const speedFactor = 0.6 + Math.random() * 0.8; // 0.6 .. 1.4
-      const fish = new MyFish({ size: size, color: color, basePos: pos, phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * speedFactor,
-        bodyLength: bodyLength, bodyWidth: bodyWidth, bodyHeight: bodyHeight,
-        tailLength: tailLength, tailWidth: tailWidth, tailHeight: tailHeight });
-      fish.position.copy(pos);
-      // initial random velocity with varied speed
-      const dir = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.2) * 0.1, (Math.random() - 0.5)).normalize();
-      const vel = dir.multiplyScalar(this.maxSpeed * (0.4 + Math.random() * 0.8));
-      this.group.add(fish);
-      this.boids.push({ fish, vel });
+    this.group = new THREE.Group();
+    this.boids = [];
+    this.avoidTargets = [];
+
+    // If groups requested, compute total and centers
+    if (this.groupCount > 1) {
+      this.count = this.groupCount * this.groupSize;
+    }
+
+    const groupCenters = [];
+    if (this.groupCount > 1) {
+      for (let g = 0; g < this.groupCount; g++) {
+        const gx = this.center.x + (Math.random() * 2 - 1) * this.groupSpread;
+        const gy = this.center.y + (Math.random() * 0.6 - 0.3);
+        const gz = this.center.z + (Math.random() * 2 - 1) * this.groupSpread;
+        groupCenters.push(new THREE.Vector3(gx, gy, gz));
+      }
+    } else {
+      groupCenters.push(this.center.clone());
+    }
+
+    // optional per-boid colors provided by caller
+    let providedColors = null;
+    if (options.colors && Array.isArray(options.colors) && options.colors.length > 0) {
+      providedColors = options.colors.map(c => (c && c.isColor) ? c.clone() : new THREE.Color(c));
+    }
+    let providedColorIdx = 0;
+
+    // spawn boids
+    for (let g = 0; g < groupCenters.length; g++) {
+      const centerG = groupCenters[g];
+      const baseHue = (Math.random() * 0.6) + 0.05 + (g / Math.max(1, groupCenters.length)) * 0.2;
+      const howMany = this.groupCount > 1 ? this.groupSize : this.count;
+      for (let k = 0; k < howMany; k++) {
+        const pos = new THREE.Vector3(
+          centerG.x + (Math.random() * 2 - 1) * this.intraGroupRadius,
+          centerG.y + (Math.random() * 0.25 - 0.125),
+          centerG.z + (Math.random() * 2 - 1) * this.intraGroupRadius
+        );
+        const size = 0.06 + Math.random() * 0.30; // 0.06 .. 0.36
+        const bodyLength = Math.max(0.25, size * 0.9);
+        const bodyWidth  = Math.max(0.06, size * 0.9);
+        const bodyHeight = Math.max(0.06, size * 1.4);
+        const tailLength = Math.max(0.12, size * 2.2);
+        const tailWidth  = Math.max(0.04, size * 0.45);
+        const tailHeight = Math.max(0.06, size * 0.75);
+        // choose color: use provided per-boid colors if present, otherwise per-group hue
+        let color;
+        if (providedColors) {
+          color = providedColors[providedColorIdx % providedColors.length].clone();
+          providedColorIdx++;
+        } else {
+          const hue = baseHue + (Math.random() - 0.5) * 0.08;
+          color = new THREE.Color().setHSL(hue, 0.6, 0.5);
+        }
+        const speedFactor = 0.6 + Math.random() * 0.8; // 0.6 .. 1.4
+        const fish = new MyFish({ size: size, color: color, basePos: pos, phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * speedFactor,
+          bodyLength: bodyLength, bodyWidth: bodyWidth, bodyHeight: bodyHeight,
+          tailLength: tailLength, tailWidth: tailWidth, tailHeight: tailHeight });
+        fish.position.copy(pos);
+        const dir = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.2) * 0.1, (Math.random() - 0.5)).normalize();
+        const vel = dir.multiplyScalar(this.maxSpeed * (0.4 + Math.random() * 0.8));
+        this.group.add(fish);
+        this.boids.push({ fish, vel });
+      }
     }
   }
 

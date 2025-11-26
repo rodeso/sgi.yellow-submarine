@@ -170,7 +170,9 @@ class MyGuiInterface  {
         const flockFolder = this.datgui.addFolder('Flock');
         const flock = this.contents.flock;
         const flockGui = {
-            count: flock ? flock.boids.length : 24,
+            // 'count' is now number of groups; add fishPerGroup to control group sizes
+            groups: flock && flock.groupCount ? flock.groupCount : 1,
+            fishPerGroup: flock && flock.groupSize ? flock.groupSize : (flock ? Math.max(1, Math.floor(flock.boids.length / Math.max(1, (flock.groupCount || 1)))) : 24),
             maxSpeed: flock ? flock.maxSpeed : 1.5,
             maxForce: flock ? flock.maxForce : 0.5,
             perception: flock ? flock.perception : 1.2,
@@ -189,9 +191,12 @@ class MyGuiInterface  {
                     console.warn('Error removing old flock group', e);
                 }
                 // create new flock with current params
+                const groupCount = Math.max(1, Math.floor(flockGui.groups));
+                const groupSize = Math.max(1, Math.floor(flockGui.fishPerGroup));
                 const opts = {
                     app: this.app,
-                    count: Math.max(1, Math.floor(flockGui.count)),
+                    groupCount: groupCount,
+                    groupSize: groupSize,
                     center: new THREE.Vector3(0, 1.2, 0),
                     spawnRadius: flockGui.spawnRadius,
                     maxSpeed: flockGui.maxSpeed,
@@ -204,10 +209,16 @@ class MyGuiInterface  {
                 };
                 this.contents.flock = new MyFlock(opts);
                 this.contents.fishGroup.add(this.contents.flock.group);
+                // Always re-register submarine avoidance for new flock
+                if (this.contents.submarine) {
+                    this.contents.flock.addAvoidTarget(this.contents.submarine, 4.0, 4.0);
+                }
             }
         };
 
-        flockFolder.add(flockGui, 'count', 1, 200, 1).name('count');
+        // groups: number of clusters
+        flockFolder.add(flockGui, 'groups', 1, 20, 1).name('groups');
+        flockFolder.add(flockGui, 'fishPerGroup', 1, 100, 1).name('fish per group');
         flockFolder.add(flockGui, 'spawnRadius', 0.1, 10, 0.1).name('spawn radius');
         flockFolder.add(flockGui, 'maxSpeed', 0.1, 5.0, 0.05).name('max speed').onChange((v) => { if (this.contents.flock) this.contents.flock.maxSpeed = v; });
         flockFolder.add(flockGui, 'maxForce', 0.01, 2.0, 0.01).name('max force').onChange((v) => { if (this.contents.flock) this.contents.flock.maxForce = v; });
