@@ -27,6 +27,13 @@ class MyFlock {
   this.leaderWeight = options.leaderWeight || 3; // default attraction weight (smaller than avoidance)
   this.leaderPaths = options.leaderPaths || null; // optional array of keyframes per leader
   this.leaderNeighborWeight = options.leaderNeighborWeight ?? 1.0; // weight when counting leaders as neighbors
+  // leader avoidance tuning: how strongly leaders avoid avoidTargets and extra margin
+  this.leaderAvoidWeight = options.leaderAvoidWeight ?? 1.5;
+  this.leaderAvoidMargin = options.leaderAvoidMargin ?? 1.0;
+  // when fleeing, multiply leader maxSpeed/maxForce by this factor
+  this.leaderFleeSpeedFactor = options.leaderFleeSpeedFactor ?? 2.0;
+  // minimum allowed Y for leaders (prevent going below plane)
+  this.leaderMinY = options.leaderMinY ?? 0.05;
   // how tightly fish are clustered around their group's center
   this.intraGroupRadius = options.intraGroupRadius ?? Math.min(1.0, this.spawnRadius * 0.25);
   // per-group path guidance (blend with flocking)
@@ -204,7 +211,51 @@ class MyFlock {
     // advance leaders so their paths and animations progress
     if (this.leaders && this.leaders.length > 0) {
       for (let L of this.leaders) {
-        if (L && typeof L.update === 'function') L.update(delta);
+        if (!L) continue;
+        // ensure we remember the original path offset so we can restore it
+        if (!L._originalPathOffset) L._originalPathOffset = (L._pathOffset ? L._pathOffset.clone() : new THREE.Vector3(0,0,0));
+        // compute avoidance offset from any avoidTargets (simple repulsion)
+        let avoidOffset = new THREE.Vector3();
+        if (this.avoidTargets && this.avoidTargets.length > 0) {
+          for (let at of this.avoidTargets) {
+            if (!at || !at.target) continue;
+            const targetPos = new THREE.Vector3();
+            // use world position of the avoid target
+            at.target.getWorldPosition(targetPos);
+            const d = L.position.distanceTo(targetPos);
+            const effectiveRadius = (at.radius || 2.0) + this.leaderAvoidMargin;
+            if (d > 1e-4 && d < effectiveRadius) {
+              // bounded falloff so effect increases as leader gets closer to the danger
+              const fall = 1 - (d / effectiveRadius);
+              const weightFall = fall * fall;
+              const strength = (at.weight || 1.0) * weightFall * this.leaderAvoidWeight;
+              const dir = L.position.clone().sub(targetPos).normalize();
+              // scale by effectiveRadius to produce a meaningful offset
+              avoidOffset.add(dir.multiplyScalar(strength * effectiveRadius * 0.5));
+            }
+          }
+        }
+  // apply avoidance offset to leader's path offset (so MyFish follows path+offset)
+  L._avoidOffset = avoidOffset;
+  L._pathOffset = L._originalPathOffset.clone().add(avoidOffset);
+  // ensure the path offset does not push the leader below the minimum Y
+  if (L._pathOffset) L._pathOffset.y = Math.max(L._pathOffset.y, this.leaderMinY);
+        // if leader is actively avoiding, temporarily boost its movement capability
+        const isAvoiding = avoidOffset.lengthSq() > 1e-6;
+        if (isAvoiding) {
+          if (L._originalMaxSpeed === undefined) L._originalMaxSpeed = L.maxSpeed !== undefined ? L.maxSpeed : (this.maxSpeed || 1.5);
+          if (L._originalMaxForce === undefined) L._originalMaxForce = L.maxForce !== undefined ? L.maxForce : (this.maxForce || 0.5);
+          L.maxSpeed = L._originalMaxSpeed * this.leaderFleeSpeedFactor;
+          L.maxForce = L._originalMaxForce * this.leaderFleeSpeedFactor;
+        }
+        if (typeof L.update === 'function') L.update(delta);
+        // clamp leader vertical position so it doesn't go under the plane
+        if (L.position) L.position.y = Math.max(L.position.y, this.leaderMinY);
+        // restore original leader movement parameters after update so normal path-following resumes
+        if (isAvoiding) {
+          L.maxSpeed = L._originalMaxSpeed;
+          L.maxForce = L._originalMaxForce;
+        }
       }
     }
     // simple spatial neighbor search O(n^2) - acceptable for small counts
