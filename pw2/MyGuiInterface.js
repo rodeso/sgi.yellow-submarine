@@ -231,8 +231,8 @@ class MyGuiInterface  {
         flockFolder.open();
 
         const bvHFolder = this.datgui.addFolder('BVH Acceleration');
-        bvHFolder.add(this.app, 'enableBVH').name('Enable BVH Acceleration').onChange((value) => {
-            this.app.enableBVH = value;
+        bvHFolder.add(this.contents, 'enableBVH').name('Enable BVH Acceleration').onChange((value) => {
+            this.contents.enableBVH = value;
             console.log(`BVH Acceleration set to: ${value}`);
         });
         bvHFolder.open();
