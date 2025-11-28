@@ -462,9 +462,9 @@ class MyFlock {
       const bounds = 12;
       const margin = 2.0;
       let nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
-  const minY = 0.05;
-  const maxY = 4.0;
-  nextPos.y = Math.max(minY, Math.min(maxY, nextPos.y));
+      const minY = 0.05;
+      const maxY = 4.0;
+      nextPos.y = Math.max(minY, Math.min(maxY, nextPos.y));
 
       const steerEdge = new THREE.Vector3();
       const distToPosX = bounds - nextPos.x;

@@ -78,17 +78,8 @@ class MyFish extends THREE.Object3D {
     // 6: tail fin top
     // 7: tail fin bottom
 
-  // Make the head less long and the fish narrower in X
-  // Make the fish taller (Y) and narrower in Z (horizontal axis)
-  const noseX = this.bodyLength;
-  const bodyX = 0;
-  const tailX = -this.bodyLength * 1.3;
-  const tailFinX = tailX - this.tailLength * 0.3;
-  // Make the body diamond much taller (Y) and much narrower (Z)
-  this.bodyHeight = options.bodyHeight ?? 0.5; // much taller
-  this.bodyWidth = options.bodyWidth ?? 0.08; // much narrower
-  // Reduce the height of the tail fin (keep as before or adjust as needed)
-  const tailFinY = this.tailLength * 0.12;
+  this.bodyHeight = options.bodyHeight ?? 0.5;
+  this.bodyWidth = options.bodyWidth ?? 0.08; 
 
     const material = new THREE.MeshStandardMaterial({
       color: this.color,
@@ -278,7 +269,6 @@ class MyFish extends THREE.Object3D {
       const avgSeg = totalSeg / Math.max(1, n - 1);
       const firstPos = this.path[0].pos;
       const lastPos = this.path[n - 1].pos;
-      const closeThreshold = Math.max(0.001, firstPos.distanceTo(lastPos) * 0.25);
       // append extra keyframe equal to first only if last and first are not very close
       if (firstPos.distanceTo(lastPos) > 0.0001) {
         this.path.push({ pos: firstPos.clone(), t: this.path[n - 1].t + avgSeg });
