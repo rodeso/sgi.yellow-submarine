@@ -34,6 +34,10 @@ class MyFlock {
   this.leaderFleeSpeedFactor = options.leaderFleeSpeedFactor ?? 2.0;
   // minimum allowed Y for leaders (prevent going below plane)
   this.leaderMinY = options.leaderMinY ?? 0.05;
+  // maximum allowed Y for leaders
+  this.leaderMaxY = options.leaderMaxY ?? 4.0;
+  // scene bounds used to clamp generated keyframes (same as containment bounds in update)
+  this.sceneBounds = options.sceneBounds ?? 12.0;
   // how tightly fish are clustered around their group's center
   this.intraGroupRadius = options.intraGroupRadius ?? Math.min(1.0, this.spawnRadius * 0.25);
   // per-group path guidance (blend with flocking)
@@ -126,23 +130,40 @@ class MyFlock {
       if (Array.isArray(this.leaderPaths) && this.leaderPaths[g]) {
         keyframes = this.leaderPaths[g];
       } else {
-        // build a more random path: keyframes spread across the plane
+        // build a more random path: keyframes spread across the plane but clamped to scene bounds
         const K = options.leaderKeyframeCount || 6; // number of keyframes per leader
         // how far from the leader/group center keyframes may be placed (plane extent)
-        const planeExtent = options.leaderPlaneExtent || Math.max(8.0, this.groupSpread || this.spawnRadius || 7.0);
-        const minY = options.leaderMinY ?? 0.5;
-        const maxY = options.leaderMaxY ?? 3.5;
+        let planeExtent = options.leaderPlaneExtent || Math.max(8.0, this.groupSpread || this.spawnRadius || 7.0);
+        // clamp planeExtent so we don't generate keyframes outside the scene bounds
+        planeExtent = Math.min(planeExtent, Math.max(1.0, this.sceneBounds - 1.0));
+        const minY = this.leaderMinY;
+        const maxY = this.leaderMaxY;
         keyframes = [];
         let tt = 0;
         for (let k = 0; k < K; k++) {
           // sample positions across a broad area (not strictly circular)
-          const px = lc.x + (Math.random() * 2 - 1) * planeExtent;
-          const py = THREE.MathUtils.clamp(lc.y + (Math.random() * 2 - 1) * 1.0, minY, maxY);
-          const pz = lc.z + (Math.random() * 2 - 1) * planeExtent;
+          let px = lc.x + (Math.random() * 2 - 1) * planeExtent;
+          let py = THREE.MathUtils.clamp(lc.y + (Math.random() * 2 - 1) * 1.0, minY, maxY);
+          let pz = lc.z + (Math.random() * 2 - 1) * planeExtent;
+          // clamp to scene bounds so leaders do not wander outside containment
+          const limit = Math.max(1.0, this.sceneBounds - 1.0);
+          px = THREE.MathUtils.clamp(px, -limit, limit);
+          pz = THREE.MathUtils.clamp(pz, -limit, limit);
           // random time spacing so the path doesn't feel perfectly periodic
           const dt = 1.5 + Math.random() * 2.5; // 1.5 .. 4.0 seconds
           keyframes.push({ pos: new THREE.Vector3(px, py, pz), t: tt });
           tt += dt;
+        }
+      }
+      // clamp any keyframes (provided or generated) to scene bounds and allowed vertical range
+      if (keyframes && Array.isArray(keyframes)) {
+        const limit = Math.max(1.0, this.sceneBounds - 1.0);
+        for (let kf of keyframes) {
+          if (kf && kf.pos instanceof THREE.Vector3) {
+            kf.pos.x = THREE.MathUtils.clamp(kf.pos.x, -limit, limit);
+            kf.pos.z = THREE.MathUtils.clamp(kf.pos.z, -limit, limit);
+            kf.pos.y = THREE.MathUtils.clamp(kf.pos.y, this.leaderMinY, this.leaderMaxY);
+          }
         }
       }
       if (keyframes) leader.setPath(keyframes, { loop: true, followOrientation: true, offset: new THREE.Vector3(0,0,0) });
