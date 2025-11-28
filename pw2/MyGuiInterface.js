@@ -43,6 +43,9 @@ class MyGuiInterface  {
             this.contents.updateWireframe(value) 
         }).name("Wireframe On/Off");
         generalFolder.add(this.app, 'timePaused').name('Pause Time');
+        generalFolder.add(this.contents.axis, 'visible').name('Axis Visible').onChange((v) => {
+            this.contents.toggleAxisVisible(v);
+        });
         generalFolder.open();
 
         // Plane folder
@@ -235,7 +238,14 @@ class MyGuiInterface  {
             this.contents.enableBVH = value;
             console.log(`BVH Acceleration set to: ${value}`);
         });
+
+        bvHFolder.add(this.contents, 'showBVHHelper').name('Show All BVH Helpers').onChange((v) => {
+            this.contents.toggleAllBVHHelpers(v);
+        });
+
         bvHFolder.open();
+
+
     }
 }
 

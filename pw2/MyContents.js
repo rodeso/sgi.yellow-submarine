@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshBVH, acceleratedRaycast, MeshBVHHelper } from '../lib/three-mesh-bvh/index.module.js';
 import { MyAxis } from './MyAxis.js';
 import { MyRock } from './MyRock.js';
 import { MyBubble } from './MyBubble.js';
@@ -20,6 +21,8 @@ class MyContents  {
         this.axis = null
         this.wireframe = false
         this.enableBVH = false;
+        this.showBVHHelper = false;
+        
 
         // Scene graph groups for organization
         this.terrainGroup = new THREE.Group();
@@ -36,6 +39,13 @@ class MyContents  {
 
         // clock for per-frame delta used by bubbles / animated objects
         this._clock = new THREE.Clock(); 
+
+        // Raycaster and selection
+        this.raycaster = new THREE.Raycaster();
+        this.pointer = new THREE.Vector2();
+        this._selected = null;
+        // storage for BVH helpers (mesh.uuid -> helper)
+        this._bvhHelpers = new Map();
 
         // multiple bubbles
         this.bubblePool = [];           // array of MyBubble instances
@@ -181,16 +191,119 @@ class MyContents  {
         this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 3.0 });
         this.fishGroup.add(this.flock.group);
 
+                // Enable accelerated raycasting on Mesh objects (uses MeshBVH)
+                try {
+                    THREE.Mesh.prototype.raycast = acceleratedRaycast;
+                } catch (e) {
+                    // ignore if not available
+                }
+
+                // install pointer event for picking (selection)
+                const canvas = this.app && this.app.renderer ? this.app.renderer.domElement : null;
+                if (canvas) {
+                    canvas.addEventListener('pointerdown', this._onPointerDown.bind(this));
+                }
+
         // Create and add submarine
         this.submarine = new MySubmarine();
         this.app.scene.add(this.submarine);
  
         // register submarine as a danger target so flock will avoid it
         if (this.flock) this.flock.addAvoidTarget(this.submarine, 4.0, 4.0);
+
+                // Build BVH for static geometries (submarine and corals) so picking is accelerated
+                try {
+                    if (this.submarine) {
+                        this.submarine.traverse(obj => {
+                            if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
+                                try { obj.geometry.boundsTree = new MeshBVH(obj.geometry); } catch (e) { /* ignore */ }
+                            }
+                        });
+                    }
+                    this.coralsGroup.traverse(obj => {
+                        if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
+                            try { obj.geometry.boundsTree = new MeshBVH(obj.geometry); } catch (e) { /* ignore */ }
+                        }
+                    });
+                } catch (e) {
+                    // ignore BVH build failures
+                }
+                // ensure axis visible flag
+                if (this.axis) this.axis.visible = true;
     
         console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
 
     }
+
+            // Toggle axis visibility so clicks won't hit it when hidden
+            toggleAxisVisible(visible) {
+                if (this.axis) this.axis.visible = visible;
+            }
+
+            // Toggle BVH helper visualization for the flock
+            toggleFlockBVHHelper(visible) {
+                if (!this.flock) return;
+                this.flock.setBVHHelperVisible(visible, this.app.scene);
+            }
+
+            // Build BVH and helpers for all meshes in the scene (optionally force rebuild)
+            buildAllBVHHelpers(forceRebuild = false) {
+                if (!this.app || !this.app.scene) return;
+                const scene = this.app.scene;
+                // traverse scene and build BVH for meshes
+                scene.traverse((obj) => {
+                    if (!obj.isMesh) return;
+                    const geom = obj.geometry;
+                    if (!geom) return;
+                    try {
+                        if (forceRebuild || !geom.boundsTree) {
+                            geom.boundsTree = new MeshBVH(geom);
+                        }
+                    } catch (e) {
+                        // ignore BVH build failures per mesh
+                        return;
+                    }
+                    // create helper if not present
+                    if (!this._bvhHelpers.has(obj.uuid)) {
+                        try {
+                            const helper = new MeshBVHHelper(obj, 10);
+                            helper.visible = this.showBVHHelper;
+                            this._bvhHelpers.set(obj.uuid, helper);
+                            scene.add(helper);
+                        } catch (e) {
+                            // ignore helper creation failures
+                        }
+                    }
+                });
+                // also create flock helper if present
+                if (this.flock) this.flock.createBVHHelper();
+            }
+
+            // Toggle showing BVH helpers for all meshes (builds helpers when enabling)
+            toggleAllBVHHelpers(visible) {
+                this.showBVHHelper = visible;
+                if (visible) {
+                    // build BVH and helpers for all meshes (force rebuild to ensure up-to-date)
+                    this.buildAllBVHHelpers(true);
+                    // ensure flock helper visible
+                    if (this.flock) this.flock.setBVHHelperVisible(true, this.app.scene);
+                } else {
+                    // hide all helpers (do not remove to allow quick re-show)
+                    for (const helper of this._bvhHelpers.values()) {
+                        try { helper.visible = false; } catch (e) {}
+                    }
+                    if (this.flock) this.flock.setBVHHelperVisible(false, this.app.scene);
+                }
+            }
+
+            // Remove and dispose all BVH helpers
+            clearAllBVHHelpers() {
+                for (const [uuid, helper] of this._bvhHelpers.entries()) {
+                    if (helper.parent) helper.parent.remove(helper);
+                }
+                this._bvhHelpers.clear();
+                if (this.flock) this.flock.setBVHHelperVisible(false, this.app.scene);
+            }
 
     spawnRandomBubble() {
         // choose random x,z inside floor area (approx -8..8)
@@ -354,6 +467,66 @@ class MyContents  {
             this.app.camera.position.copy(SubPos);
             this.app.camera.lookAt(targetPos);
         }
+    }
+
+    // Pointer down handler for picking/selecting objects
+    _onPointerDown(event) {
+        const rect = this.app.renderer.domElement.getBoundingClientRect();
+        this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+        this.raycaster.setFromCamera(this.pointer, this.app.camera);
+        const intersects = this.raycaster.intersectObjects(this.app.scene.children, true);
+        if (intersects && intersects.length > 0) {
+            let picked = intersects[0].object;
+            // climb up to find a meaningful top-level object that is direct child of flock.group or coralsGroup or rocksGroup or submarine
+            while (picked && picked.parent && picked.parent !== this.flock.group && picked.parent !== this.fishGroup && picked.parent !== this.coralsGroup && picked.parent !== this.rocksGroup && picked.parent !== this.app.scene) {
+                picked = picked.parent;
+            }
+            if (!picked) picked = intersects[0].object;
+            this._setSelected(picked);
+        } else {
+            this._clearSelection();
+        }
+    }
+
+    _setSelected(obj) {
+        if (this._selected === obj) return;
+        this._clearSelection();
+        if (!obj) return;
+        // highlight meshes under obj
+        obj.traverse((o) => {
+            if (o.isMesh) {
+                if (!o.userData._prevMaterial) {
+                    o.userData._prevMaterial = o.material;
+                }
+                try {
+                    const mat = o.material.clone ? o.material.clone() : o.material;
+                    if (mat && mat.emissive !== undefined) {
+                        mat.emissive = (mat.emissive || new THREE.Color()).clone();
+                        mat.emissive.setHex(0xff4444);
+                    } else if (mat && mat.color) {
+                        mat.color = mat.color.clone();
+                        mat.color.lerp(new THREE.Color(0xff4444), 0.5);
+                    }
+                    o.material = mat;
+                } catch (e) {
+                    // fallback: do nothing
+                }
+            }
+        });
+        this._selected = obj;
+    }
+
+    _clearSelection() {
+        if (!this._selected) return;
+        this._selected.traverse((o) => {
+            if (o.isMesh && o.userData && o.userData._prevMaterial) {
+                try { o.material = o.userData._prevMaterial; } catch (e) {}
+                delete o.userData._prevMaterial;
+            }
+        });
+        this._selected = null;
     }
 
 

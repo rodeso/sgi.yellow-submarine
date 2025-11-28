@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MyFish } from './MyFish.js';
+import { MeshBVH, MeshBVHHelper } from '../lib/three-mesh-bvh/index.module.js';
 
 class MyFlock {
   constructor(options = {}) {
@@ -49,6 +50,11 @@ class MyFlock {
     this.group = new THREE.Group();
     this.boids = [];
     this.avoidTargets = [];
+
+    // BVH support for boid proximity queries
+    this.bvhGeometry = null; // BufferGeometry used to index boid positions as tiny triangles
+    this._bvhTriangleSize = 0.06; // small triangle extent around boid position
+    this._bvhNeedsRebuild = true;
 
     // If groups requested, compute total and centers
     if (this.groupCount > 1) {
@@ -114,6 +120,9 @@ class MyFlock {
         this.boids.push({ fish, vel, group: g });
       }
     }
+
+    // initialize BVH geometry for boids
+    this._initBVHGeometry();
 
     // Create one leader per group. Leaders are visible MyFish instances, slightly larger,
     // follow keyframed paths, and are not part of the boid list.
@@ -212,6 +221,104 @@ class MyFlock {
     return { pos, tangent };
   }
 
+  // Initialize BVH geometry that represents each boid as a tiny triangle
+  _initBVHGeometry() {
+    const boidCount = this.boids ? this.boids.length : 0;
+    // 3 vertices per boid, 3 components per vertex
+    const posArray = new Float32Array(boidCount * 3 * 3);
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+    // compute index implicitly (triangles are sequential groups of 3)
+    this.bvhGeometry = geom;
+    if (boidCount > 0) this._bvhNeedsRebuild = true;
+  }
+
+  // Update BVH geometry vertex positions to current boid positions and rebuild bounds tree
+  _updateBVHGeometry() {
+    if (!this.bvhGeometry) this._initBVHGeometry();
+    const boidCount = this.boids.length;
+    const posAttr = this.bvhGeometry.getAttribute('position');
+    const arr = posAttr.array;
+    const s = this._bvhTriangleSize;
+    for (let i = 0; i < boidCount; i++) {
+      const p = this.boids[i].fish.position;
+      const base = i * 9; // 3 verts * 3 components
+      // tiny triangle around position (in local coordinates)
+      arr[base + 0] = p.x + s;
+      arr[base + 1] = p.y;
+      arr[base + 2] = p.z;
+
+      arr[base + 3] = p.x - s;
+      arr[base + 4] = p.y + s;
+      arr[base + 5] = p.z;
+
+      arr[base + 6] = p.x - s;
+      arr[base + 7] = p.y - s;
+      arr[base + 8] = p.z;
+    }
+    posAttr.needsUpdate = true;
+    // rebuild BVH
+    try {
+      this.bvhGeometry.boundsTree = new MeshBVH(this.bvhGeometry);
+      this._bvhNeedsRebuild = false;
+    } catch (e) {
+      // ignore if build fails
+    }
+  }
+
+  // Query boid neighbors using BVH; returns array of boid indices
+  _queryNeighborsBVH(center, radius) {
+    const neighbors = [];
+    if (!this.bvhGeometry || !this.bvhGeometry.boundsTree) return neighbors;
+    const sphere = new THREE.Sphere(center, radius);
+    const seen = new Set();
+    this.bvhGeometry.boundsTree.shapecast({
+      intersectsBounds: box => box.intersectsSphere(sphere),
+      intersectsTriangle: (tri, triangleIndex) => {
+        // one triangle per boid; triangleIndex is the triangle id
+        const boidIndex = triangleIndex;
+        if (!seen.has(boidIndex)) {
+          seen.add(boidIndex);
+          neighbors.push(boidIndex);
+        }
+      }
+    });
+    return neighbors;
+  }
+
+  // Create a debug mesh + helper for the current BVH. Adds an internal mesh and helper objects.
+  createBVHHelper(depth = 10) {
+    if (!this.bvhGeometry) this._initBVHGeometry();
+    if (!this.bvhGeometry.boundsTree) {
+      try { this.bvhGeometry.boundsTree = new MeshBVH(this.bvhGeometry); } catch (e) {}
+    }
+    if (this._bvhMesh && this._bvhHelper) return; // already created
+    try {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x00ff00, wireframe: true, visible: false });
+      this._bvhMesh = new THREE.Mesh(this.bvhGeometry, mat);
+      this._bvhMesh.frustumCulled = false;
+      this._bvhHelper = new MeshBVHHelper(this._bvhMesh, depth);
+      this._bvhHelper.visible = false;
+    } catch (e) {
+      // ignore helper creation errors
+    }
+  }
+
+  // Add or remove BVH helper from the scene
+  setBVHHelperVisible(visible, scene) {
+    if (!this._bvhMesh || !this._bvhHelper) this.createBVHHelper();
+    if (!this._bvhMesh || !this._bvhHelper) return;
+    this._bvhMesh.visible = visible;
+    this._bvhHelper.visible = visible;
+    if (visible) {
+      if (scene && !this._bvhMesh.parent) scene.add(this._bvhMesh);
+      if (scene && !this._bvhHelper.parent) scene.add(this._bvhHelper);
+    } else {
+      if (this._bvhHelper.parent) this._bvhHelper.parent.remove(this._bvhHelper);
+      if (this._bvhMesh.parent) this._bvhMesh.parent.remove(this._bvhMesh);
+    }
+  }
+
   /**
    * Add an object to avoid
    * @param {THREE.Object3D} target
@@ -279,7 +386,7 @@ class MyFlock {
         }
       }
     }
-    // simple spatial neighbor search O(n^2) - acceptable for small counts
+    // spatial neighbor search - use BVH when available and enabled
     for (let i = 0; i < this.boids.length; i++) {
       const bi = this.boids[i];
       const posi = bi.fish.position;
@@ -290,21 +397,46 @@ class MyFlock {
       let steerCohesion = new THREE.Vector3();
       let total = 0;
 
-      for (let j = 0; j < this.boids.length; j++) {
-        if (i === j) continue;
-        const bj = this.boids[j];
-        const posj = bj.fish.position;
-        const d = posi.distanceTo(posj);
-        if (d < this.perception && d > 0) {
-          // separation (push away, stronger when closer)
-          const diff = posi.clone().sub(posj);
-          diff.divideScalar(d || 1);
-          steerSeparation.add(diff);
-          // alignment (match velocity)
-          steerAlignment.add(bj.vel);
-          // cohesion (move toward average position)
-          steerCohesion.add(posj);
-          total++;
+      const useBVH = (this.app && this.app.contents && this.app.contents.enableBVH && this.bvhGeometry);
+      if (useBVH) {
+        // update BVH geometry positions and bounds tree each frame
+        try {
+          this._updateBVHGeometry();
+        } catch (e) {
+          // fallback to brute force on failure
+        }
+        const neigh = this._queryNeighborsBVH(posi, this.perception);
+        for (let idx of neigh) {
+          if (idx === i) continue;
+          const bj = this.boids[idx];
+          const posj = bj.fish.position;
+          const d = posi.distanceTo(posj);
+          if (d < this.perception && d > 0) {
+            const diff = posi.clone().sub(posj);
+            diff.divideScalar(d || 1);
+            steerSeparation.add(diff);
+            steerAlignment.add(bj.vel);
+            steerCohesion.add(posj);
+            total++;
+          }
+        }
+      } else {
+        for (let j = 0; j < this.boids.length; j++) {
+          if (i === j) continue;
+          const bj = this.boids[j];
+          const posj = bj.fish.position;
+          const d = posi.distanceTo(posj);
+          if (d < this.perception && d > 0) {
+            // separation (push away, stronger when closer)
+            const diff = posi.clone().sub(posj);
+            diff.divideScalar(d || 1);
+            steerSeparation.add(diff);
+            // alignment (match velocity)
+            steerAlignment.add(bj.vel);
+            // cohesion (move toward average position)
+            steerCohesion.add(posj);
+            total++;
+          }
         }
       }
 

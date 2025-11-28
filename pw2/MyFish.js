@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshBVH } from '../lib/three-mesh-bvh/index.module.js';
 
 /**
  * MyFish: customizable fish with 4-sided pyramid head, long 4-sided pyramid tail, and animated fins.
@@ -92,6 +93,12 @@ class MyFish extends THREE.Object3D {
   // Create mesh instances for LOD levels (share material)
   // For the full mesh we create a skinned mesh so the tail can animate via bones.
   const fullGeom = this.createFullGeometry();
+  // build BVH for the geometry so raycasts can be accelerated
+  try {
+    fullGeom.boundsTree = new MeshBVH(fullGeom);
+  } catch (e) {
+    // fail silently if BVH not available in this environment
+  }
   // Build skin attributes for fullGeom: use 4 bones along the body->tail axis
   const posAttr = fullGeom.attributes.position;
   const skinIndices = [];
@@ -151,6 +158,12 @@ class MyFish extends THREE.Object3D {
   this._skeletonHelper = null;
 
   this._lowMesh = new THREE.Mesh(this.createLowPolyGeometry(), material);
+  // also build BVH for low poly geometry
+  try {
+    this._lowMesh.geometry.boundsTree = new MeshBVH(this._lowMesh.geometry);
+  } catch (e) {
+    // ignore
+  }
   // Mark children with a LOD tag for robust counting
   this._fullMesh.userData.lod = 'full';
   this._lowMesh.userData.lod = 'low';
