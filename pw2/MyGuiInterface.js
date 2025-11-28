@@ -229,6 +229,13 @@ class MyGuiInterface  {
         flockFolder.add(flockGui, 'wCohesion', 0.0, 5.0, 0.05).name('weight cohesion').onChange((v) => { if (this.contents.flock) this.contents.flock.wCohesion = v; });
         flockFolder.add(flockGui, 'recreate').name('Recreate Flock');
         flockFolder.open();
+
+        const bvHFolder = this.datgui.addFolder('BVH Acceleration');
+        bvHFolder.add(this.app, 'enableBVH').name('Enable BVH Acceleration').onChange((value) => {
+            this.app.enableBVH = value;
+            console.log(`BVH Acceleration set to: ${value}`);
+        });
+        bvHFolder.open();
     }
 }
 

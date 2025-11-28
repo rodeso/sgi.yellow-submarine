@@ -19,6 +19,7 @@ class MyContents  {
         this.app = app
         this.axis = null
         this.wireframe = false
+        this.bvhEnabled = false;
 
         // Scene graph groups for organization
         this.terrainGroup = new THREE.Group();
