@@ -22,6 +22,10 @@ class MyContents  {
         this.wireframe = false
         this.enableBVH = false;
         this.showBVHHelper = false;
+        this.enableCollisions = false;
+
+        // obstacle list for simple collision detection
+        this._obstacles = [];
         
 
         // Scene graph groups for organization
@@ -44,8 +48,14 @@ class MyContents  {
         this.raycaster = new THREE.Raycaster();
         this.pointer = new THREE.Vector2();
         this._selected = null;
-        // storage for BVH helpers (mesh.uuid -> helper)
+        // storage for BVH helpers (mesh.uuid -> { mesh, helper })
         this._bvhHelpers = new Map();
+        // BVH build options (smaller leaves -> more detailed boxes)
+        // Tune `maxLeafTris` smaller to get more, smaller BVH nodes.
+        this.bvhOptions = { maxLeafTris: 8 };
+        this.showCollisionSpheres = false;
+        this._collisionSpheres = new Map();
+        this._lastCollisionLog = 0;
 
         // multiple bubbles
         this.bubblePool = [];           // array of MyBubble instances
@@ -211,28 +221,154 @@ class MyContents  {
         // register submarine as a danger target so flock will avoid it
         if (this.flock) this.flock.addAvoidTarget(this.submarine, 4.0, 4.0);
 
+        // Build initial obstacle list (corals, rocks, submarine)
+        this.buildObstacleList();
+
                 // Build BVH for static geometries (submarine and corals) so picking is accelerated
                 try {
                     if (this.submarine) {
                         this.submarine.traverse(obj => {
                             if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
-                                try { obj.geometry.boundsTree = new MeshBVH(obj.geometry); } catch (e) { /* ignore */ }
+                                try { obj.geometry.boundsTree = new MeshBVH(obj.geometry, this.bvhOptions); } catch (e) { /* ignore */ }
                             }
                         });
                     }
                     this.coralsGroup.traverse(obj => {
                         if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
-                            try { obj.geometry.boundsTree = new MeshBVH(obj.geometry); } catch (e) { /* ignore */ }
+                            try { obj.geometry.boundsTree = new MeshBVH(obj.geometry, this.bvhOptions); } catch (e) { /* ignore */ }
                         }
                     });
                 } catch (e) {
                     // ignore BVH build failures
                 }
-                // ensure axis visible flag
                 if (this.axis) this.axis.visible = true;
     
         console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
 
+    }
+
+    // Build list of obstacle simple bounding spheres from scene groups
+    buildObstacleList() {
+        this._obstacles.length = 0;
+        const addMesh = (obj) => {
+            if (!obj || !obj.isMesh) return;
+            const geom = obj.geometry;
+            if (!geom) return;
+            if (!geom.boundingSphere) geom.computeBoundingSphere();
+            const bs = geom.boundingSphere.clone();
+            // account for object scale
+            const scale = new THREE.Vector3();
+            obj.getWorldScale(scale);
+            const maxScale = Math.max(scale.x, scale.y, scale.z);
+            const radius = (bs ? bs.radius : 0.5) * maxScale;
+            const center = new THREE.Vector3();
+            obj.getWorldPosition(center);
+            this._obstacles.push({ obj, center, radius });
+        };
+        // add corals and rocks
+        this.coralsGroup.traverse(addMesh);
+        this.rocksGroup.traverse(addMesh);
+        // submarine root mesh(s)
+        if (this.submarine) this.submarine.traverse(addMesh);
+    }
+
+    // Update obstacle world positions (call each frame before collision queries)
+    _updateObstacles() {
+        for (const o of this._obstacles) {
+            if (!o.obj) continue;
+            o.obj.getWorldPosition(o.center);
+            // update radius if scale changed
+            const scale = new THREE.Vector3();
+            o.obj.getWorldScale(scale);
+            const maxScale = Math.max(scale.x, scale.y, scale.z);
+            if (o.obj.geometry && o.obj.geometry.boundingSphere) {
+                o.radius = o.obj.geometry.boundingSphere.radius * maxScale;
+            }
+        }
+    }
+
+    // Return obstacle entries near given point within distance (simple sphere test)
+    getObstaclesNear(point, distance) {
+        const res = [];
+        for (const o of this._obstacles) {
+            const d = o.center.distanceTo(point);
+            if (d <= (o.radius + distance)) res.push(o);
+        }
+        return res;
+    }
+
+    // Return collisions detected against BVH-indexed meshes.
+    // For each mesh that has a boundsTree, shapecast its BVH and test triangles
+    // close to `point` within `radius`. Returns array of { mesh, triangleIndex, closest, distance, penetration, normal }
+    // optional `candidates` is an array of Mesh objects to limit shapecast work
+    getBVHCollisions(point, radius, candidates = null) {
+        const collisions = [];
+        if (!point || radius <= 0) return collisions;
+
+        const triA = new THREE.Vector3();
+        const triB = new THREE.Vector3();
+        const triC = new THREE.Vector3();
+        const closest = new THREE.Vector3();
+
+        // choose iteration set: provided candidates (fast-path) or all stored BVH helpers
+        const iterMeshes = [];
+        if (Array.isArray(candidates) && candidates.length > 0) {
+            for (const m of candidates) {
+                if (m && m.isMesh) iterMeshes.push(m);
+            }
+        } else {
+            for (const entry of this._bvhHelpers.values()) {
+                if (!entry || !entry.mesh) continue;
+                iterMeshes.push(entry.mesh);
+            }
+        }
+        for (const mesh of iterMeshes) {
+            const geom = mesh.geometry;
+            if (!geom || !geom.boundsTree) continue;
+            const posAttr = geom.getAttribute('position');
+            const index = geom.index;
+            // shapecast through this mesh's BVH
+            try {
+                geom.boundsTree.shapecast({
+                    intersectsBounds: box => box.distanceToPoint(point) <= radius,
+                    intersectsTriangle: (tri, triangleIndex) => {
+                        // compute triangle vertex positions robustly from geometry
+                        let i0, i1, i2;
+                        if (index && index.array) {
+                            const ia = index.array[triangleIndex * 3 + 0];
+                            const ib = index.array[triangleIndex * 3 + 1];
+                            const ic = index.array[triangleIndex * 3 + 2];
+                            i0 = ia; i1 = ib; i2 = ic;
+                        } else {
+                            i0 = triangleIndex * 3 + 0;
+                            i1 = triangleIndex * 3 + 1;
+                            i2 = triangleIndex * 3 + 2;
+                        }
+                        triA.set(posAttr.getX(i0), posAttr.getY(i0), posAttr.getZ(i0));
+                        triB.set(posAttr.getX(i1), posAttr.getY(i1), posAttr.getZ(i1));
+                        triC.set(posAttr.getX(i2), posAttr.getY(i2), posAttr.getZ(i2));
+                        // transform triangle verts to world space
+                        mesh.localToWorld(triA);
+                        mesh.localToWorld(triB);
+                        mesh.localToWorld(triC);
+                        // compute closest point on triangle to query point
+                        const triObj = new THREE.Triangle(triA, triB, triC);
+                        triObj.closestPointToPoint(point, closest);
+                        const dist = closest.distanceTo(point);
+                        if (dist <= radius) {
+                            const penetration = radius - dist;
+                            const normal = point.clone().sub(closest);
+                            if (normal.lengthSq() === 0) normal.set((Math.random() - 0.5), 0.1, (Math.random() - 0.5));
+                            normal.normalize();
+                            collisions.push({ mesh, triangleIndex, closest: closest.clone(), distance: dist, penetration, normal });
+                        }
+                    }
+                });
+            } catch (e) {
+                // ignore shapecast errors for this mesh
+            }
+        }
+        return collisions;
     }
 
             // Toggle axis visibility so clicks won't hit it when hidden
@@ -257,18 +393,18 @@ class MyContents  {
                     if (!geom) return;
                     try {
                         if (forceRebuild || !geom.boundsTree) {
-                            geom.boundsTree = new MeshBVH(geom);
+                            geom.boundsTree = new MeshBVH(geom, this.bvhOptions);
                         }
                     } catch (e) {
                         // ignore BVH build failures per mesh
                         return;
                     }
-                    // create helper if not present
+                    // create helper if not present; store both mesh and helper for collision queries
                     if (!this._bvhHelpers.has(obj.uuid)) {
                         try {
                             const helper = new MeshBVHHelper(obj, 10);
                             helper.visible = this.showBVHHelper;
-                            this._bvhHelpers.set(obj.uuid, helper);
+                            this._bvhHelpers.set(obj.uuid, { mesh: obj, helper: helper });
                             scene.add(helper);
                         } catch (e) {
                             // ignore helper creation failures
@@ -282,24 +418,43 @@ class MyContents  {
             // Toggle showing BVH helpers for all meshes (builds helpers when enabling)
             toggleAllBVHHelpers(visible) {
                 this.showBVHHelper = visible;
-                if (visible) {
-                    // build BVH and helpers for all meshes (force rebuild to ensure up-to-date)
-                    this.buildAllBVHHelpers(true);
-                    // ensure flock helper visible
-                    if (this.flock) this.flock.setBVHHelperVisible(true, this.app.scene);
-                } else {
-                    // hide all helpers (do not remove to allow quick re-show)
-                    for (const helper of this._bvhHelpers.values()) {
-                        try { helper.visible = false; } catch (e) {}
+                    if (visible) {
+                        // build BVH and helpers for all meshes (force rebuild to ensure up-to-date)
+                        this.buildAllBVHHelpers(true);
+                        // ensure each helper is attached to the scene and visible
+                        try {
+                            for (const entry of this._bvhHelpers.values()) {
+                                if (!entry) continue;
+                                try {
+                                    if (entry.helper) {
+                                        entry.helper.visible = true;
+                                        if (!entry.helper.parent && this.app && this.app.scene) this.app.scene.add(entry.helper);
+                                    }
+                                } catch (e) {}
+                            }
+                        } catch (e) {}
+                        // ensure flock helper visible
+                        if (this.flock) this.flock.setBVHHelperVisible(true, this.app.scene);
+                    } else {
+                        // hide and remove all helpers so they don't consume draw costs
+                        for (const entry of this._bvhHelpers.values()) {
+                            try {
+                                if (entry && entry.helper) {
+                                    try { entry.helper.visible = false; } catch (e) {}
+                                    if (entry.helper.parent) entry.helper.parent.remove(entry.helper);
+                                }
+                            } catch (e) {}
+                        }
+                        if (this.flock) this.flock.setBVHHelperVisible(false, this.app.scene);
                     }
-                    if (this.flock) this.flock.setBVHHelperVisible(false, this.app.scene);
-                }
             }
 
             // Remove and dispose all BVH helpers
             clearAllBVHHelpers() {
-                for (const [uuid, helper] of this._bvhHelpers.entries()) {
-                    if (helper.parent) helper.parent.remove(helper);
+                for (const [uuid, entry] of this._bvhHelpers.entries()) {
+                    try {
+                        if (entry && entry.helper && entry.helper.parent) entry.helper.parent.remove(entry.helper);
+                    } catch (e) {}
                 }
                 this._bvhHelpers.clear();
                 if (this.flock) this.flock.setBVHHelperVisible(false, this.app.scene);
@@ -345,6 +500,37 @@ class MyContents  {
         }
     }
 
+    // Build simple visual spheres for obstacles to help debug collisions
+    buildObstacleVisuals() {
+        // remove existing
+        for (const s of this._collisionSpheres.values()) {
+            if (s.parent) s.parent.remove(s);
+        }
+        this._collisionSpheres.clear();
+        for (const o of this._obstacles) {
+            try {
+                const geom = new THREE.SphereGeometry(1, 12, 8);
+                const mat = new THREE.MeshBasicMaterial({ color: 0xff4444, wireframe: true, opacity: 0.6, transparent: true });
+                const m = new THREE.Mesh(geom, mat);
+                m.scale.setScalar(o.radius || 1);
+                m.position.copy(o.center);
+                this._collisionSpheres.set(o.obj.uuid, m);
+                this.app.scene.add(m);
+            } catch (e) {}
+        }
+    }
+
+    // Update visuals positions and scale
+    _updateObstacleVisuals() {
+        for (const o of this._obstacles) {
+            const sph = this._collisionSpheres.get(o.obj.uuid);
+            if (sph) {
+                sph.position.copy(o.center);
+                sph.scale.setScalar(o.radius || 1);
+            }
+        }
+    }
+
     spawnRandomCoral() {
         const cx = (Math.random() * 2 - 1) * 6;
         const cz = (Math.random() * 2 - 1) * 6;
@@ -356,6 +542,8 @@ class MyContents  {
         coral.position.set(cx, cy, cz);
         this.coralsGroup.add(coral);
         this.coralPool.push(coral);
+        // update obstacle list so new coral is considered for collisions
+        this.buildObstacleList();
     }
     
     /**
@@ -454,6 +642,99 @@ class MyContents  {
         if (this.submarine) {
             this.submarine.handleKeyboard(this.keysPressed);
             this.submarine.update(delta);
+        }
+
+        // Submarine vs scene BVH collisions: if enabled, test submarine bounding sphere
+        if (this.submarine && this.enableCollisions) {
+            try {
+                // diagnostic: ensure we have BVH helpers built
+                try {
+                    const nowDiag = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+                    if ((this._lastCollisionLog || 0) === 0 || (nowDiag - (this._lastCollisionLog || 0) > 1000)) {
+                        const helperCount = this._bvhHelpers ? this._bvhHelpers.size : 0;
+                        if (!helperCount) console.log('Diagnostics: no BVH helpers built. Run "Show All BVH Helpers" in GUI to build BVHs.');
+                        this._lastCollisionLog = nowDiag;
+                    }
+                } catch (e) {}
+                const sub = this.submarine;
+                const box = new THREE.Box3().setFromObject(sub);
+                if (!box.isEmpty()) {
+                    const sphere = new THREE.Sphere();
+                    box.getBoundingSphere(sphere);
+                    // diagnostic: log sphere info occasionally if no collisions
+                    try {
+                        const nowDiag2 = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+                        if ((nowDiag2 - (this._lastCollisionLog || 0) > 2000)) {
+                            console.log('Diagnostics: submarine sphere center', sphere.center.toArray(), 'radius', sphere.radius.toFixed(3), 'BVH helpers', this._bvhHelpers ? this._bvhHelpers.size : 0);
+                            this._lastCollisionLog = nowDiag2;
+                        }
+                    } catch (e) {}
+                    // query BVH triangles near submarine
+                    // Only consider static scene geometry (corals, rocks, terrain) so fish/bubbles don't move the sub
+                    const candidateMeshes = [];
+                    try {
+                        const addMeshesFromGroup = (group) => {
+                            if (!group) return;
+                            group.traverse((m) => {
+                                if (m && m.isMesh && m.geometry && m.geometry.boundsTree) candidateMeshes.push(m);
+                            });
+                        };
+                        addMeshesFromGroup(this.coralsGroup);
+                        addMeshesFromGroup(this.rocksGroup);
+                        addMeshesFromGroup(this.terrainGroup);
+                    } catch (e) {}
+                    const collisions = this.getBVHCollisions(sphere.center, sphere.radius + 0.01, candidateMeshes);
+                    if (!collisions || collisions.length === 0) {
+                        // occasionally inform that query returned no hits (rate-limited above)
+                    }
+                    let totalPush = new THREE.Vector3();
+                    let count = 0;
+                    const hitObjects = new Set();
+                    for (const c of collisions) {
+                        // skip collisions against submarine's own meshes
+                        let m = c.mesh;
+                        let p = m;
+                        let isSelf = false;
+                        while (p) {
+                            if (p === sub) { isSelf = true; break; }
+                            p = p.parent;
+                        }
+                        if (isSelf) continue;
+                        // record the hit top-level object for logging
+                        hitObjects.add(m.name || m.uuid);
+                        const dir = sphere.center.clone().sub(c.closest);
+                        if (dir.lengthSq() === 0) dir.set((Math.random() - 0.5), 0.1, (Math.random() - 0.5));
+                        dir.normalize();
+                        // reduce repulsion strength for submarine so it feels solid but not easily pushed
+                        const pushStrength = Math.max(0.15, Math.min(0.8, c.penetration));
+                        const push = dir.multiplyScalar(pushStrength * 0.8);
+                        totalPush.add(push);
+                        count++;
+                    }
+                    if (count > 0) {
+                        totalPush.divideScalar(count);
+                        // apply position correction and gently reduce forward speed briefly
+                        sub.position.add(totalPush);
+                        if (typeof sub.forwardSpeed === 'number') sub.forwardSpeed *= 0.9;
+                        const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+                        if (!this._lastCollisionLog || (now - this._lastCollisionLog > 200)) {
+                            // log each unique hit object
+                            for (const name of hitObjects) {
+                                console.log('Submarine hit object:', name);
+                            }
+                            console.log('Submarine collision: corrected by', totalPush.length().toFixed(3));
+                            this._lastCollisionLog = now;
+                        }
+                    }
+                }
+            } catch (e) {
+                // ignore collision errors
+            }
+        }
+
+        // update obstacle visuals if requested
+        if (this.showCollisionSpheres) {
+            this._updateObstacleVisuals();
         }
 
         if (this.app.activeCameraName === 'Submarine' && this.submarine) {

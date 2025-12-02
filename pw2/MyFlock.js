@@ -259,7 +259,8 @@ class MyFlock {
     posAttr.needsUpdate = true;
     // rebuild BVH
     try {
-      this.bvhGeometry.boundsTree = new MeshBVH(this.bvhGeometry);
+      const bvhOpts = (this.app && this.app.contents && this.app.contents.bvhOptions) ? this.app.contents.bvhOptions : undefined;
+      this.bvhGeometry.boundsTree = new MeshBVH(this.bvhGeometry, bvhOpts);
       this._bvhNeedsRebuild = false;
     } catch (e) {
       // ignore if build fails
@@ -290,7 +291,10 @@ class MyFlock {
   createBVHHelper(depth = 10) {
     if (!this.bvhGeometry) this._initBVHGeometry();
     if (!this.bvhGeometry.boundsTree) {
-      try { this.bvhGeometry.boundsTree = new MeshBVH(this.bvhGeometry); } catch (e) {}
+      try {
+        const bvhOpts = (this.app && this.app.contents && this.app.contents.bvhOptions) ? this.app.contents.bvhOptions : undefined;
+        this.bvhGeometry.boundsTree = new MeshBVH(this.bvhGeometry, bvhOpts);
+      } catch (e) {}
     }
     if (this._bvhMesh && this._bvhHelper) return; // already created
     try {
@@ -336,6 +340,12 @@ class MyFlock {
   }
   update(delta) {
     if (!delta) return;
+    // update obstacles in contents so collision queries are fresh
+    try {
+      if (this.app && this.app.contents && typeof this.app.contents._updateObstacles === 'function') {
+        this.app.contents._updateObstacles();
+      }
+    } catch (e) {}
     // advance leaders so their paths and animations progress
     if (this.leaders && this.leaders.length > 0) {
       for (let L of this.leaders) {
@@ -387,6 +397,10 @@ class MyFlock {
       }
     }
     // spatial neighbor search - use BVH when available and enabled
+    const useBVHGlobal = (this.app && this.app.contents && this.app.contents.enableBVH && this.bvhGeometry);
+    if (useBVHGlobal) {
+      try { this._updateBVHGeometry(); } catch (e) {}
+    }
     for (let i = 0; i < this.boids.length; i++) {
       const bi = this.boids[i];
       const posi = bi.fish.position;
@@ -397,14 +411,8 @@ class MyFlock {
       let steerCohesion = new THREE.Vector3();
       let total = 0;
 
-      const useBVH = (this.app && this.app.contents && this.app.contents.enableBVH && this.bvhGeometry);
+      const useBVH = useBVHGlobal;
       if (useBVH) {
-        // update BVH geometry positions and bounds tree each frame
-        try {
-          this._updateBVHGeometry();
-        } catch (e) {
-          // fallback to brute force on failure
-        }
         const neigh = this._queryNeighborsBVH(posi, this.perception);
         for (let idx of neigh) {
           if (idx === i) continue;
@@ -499,6 +507,48 @@ class MyFlock {
           }
         }
       }
+
+      // collisions with scene obstacles using BVH triangle proximity
+      try {
+        if (this.app && this.app.contents && this.app.contents.enableCollisions) {
+          const contents = this.app.contents;
+          const boidRadius = (bi.fish.size !== undefined) ? Math.max(0.02, bi.fish.size * 0.4) : 0.12;
+          // narrow-phase: use obstacle bounding-sphere list to find nearby meshes, then shapecast only those
+          const nearby = contents.getObstaclesNear(posi, boidRadius + 0.1);
+          let candidateMeshes = [];
+          if (nearby && nearby.length > 0) {
+            for (const o of nearby) {
+              if (o && o.obj && o.obj.isMesh && o.obj.geometry && o.obj.geometry.boundsTree) candidateMeshes.push(o.obj);
+            }
+          }
+          let collisions = [];
+          if (candidateMeshes.length > 0) {
+            collisions = contents.getBVHCollisions(posi, boidRadius + 0.001, candidateMeshes);
+          }
+          if (collisions && collisions.length > 0) {
+            for (const c of collisions) {
+              const dir = posi.clone().sub(c.closest);
+              const d = dir.length();
+              if (d <= 1e-6) {
+                dir.set((Math.random() - 0.5), 0.1, (Math.random() - 0.5)).normalize();
+              } else dir.normalize();
+              const penetration = c.penetration;
+              if (penetration > 0) {
+                const push = dir.multiplyScalar(penetration * 1.2);
+                bi.fish.position.add(push);
+                vel_i.add(dir.multiplyScalar(this.maxSpeed * 0.6));
+                try {
+                  const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+                  if (contents && (now - (contents._lastCollisionLog || 0) > 500)) {
+                    console.log('Boid BVH collision: boid', i, 'penetration', penetration.toFixed(3), 'mesh', (c.mesh && c.mesh.name) ? c.mesh.name : c.mesh && c.mesh.uuid);
+                    contents._lastCollisionLog = now;
+                  }
+                } catch (e) {}
+              }
+            }
+          }
+        }
+      } catch (e) {}
 
       // combine forces and integrate
       const accel = new THREE.Vector3();

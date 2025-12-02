@@ -237,6 +237,21 @@ class MyGuiInterface  {
         bvHFolder.add(this.contents, 'enableBVH').name('Enable BVH Acceleration').onChange((value) => {
             this.contents.enableBVH = value;
             console.log(`BVH Acceleration set to: ${value}`);
+            if (value) {
+                // build BVHs for scene meshes so acceleration is ready immediately
+                try { this.contents.buildAllBVHHelpers(true); } catch (e) {}
+                // also ensure flock BVH geometry is initialized
+                try { if (this.contents.flock && typeof this.contents.flock._updateBVHGeometry === 'function') this.contents.flock._updateBVHGeometry(); } catch (e) {}
+            }
+        });
+
+        bvHFolder.add(this.contents, 'enableCollisions').name('Enable Collisions').onChange((v) => {
+            this.contents.enableCollisions = v;
+            console.log('Collisions:', v);
+        });
+        bvHFolder.add(this.contents, 'showCollisionSpheres').name('Show Collision Spheres').onChange((v) => {
+            this.contents.showCollisionSpheres = v;
+            if (v) this.contents.buildObstacleVisuals(); else this.contents._collisionSpheres.forEach(s => { if (s.parent) s.parent.remove(s); });
         });
 
         bvHFolder.add(this.contents, 'showBVHHelper').name('Show All BVH Helpers').onChange((v) => {
