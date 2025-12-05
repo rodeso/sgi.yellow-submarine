@@ -73,13 +73,13 @@ export class MyCoral extends THREE.Group {
 
         const stochasticRules = {
             'X': [
-                { prob: 0.05, rule: 'F[+X][-X][&X]^X' },
-                { prob: 0.05, rule: 'F[+X][-X][^X]&X' },
-                { prob: 0.05, rule: '+F[+X][-X][&X]^X' },
-                { prob: 0.20, rule: '[+X][+X][-X]X' },
-                { prob: 0.20, rule: '[-X][-X][+X]X' },
-                { prob: 0.10, rule: '[&X]^X' },
-                { prob: 0.10, rule: '[&X]&X' },
+                { prob: 0.05, rule: 'F[-X]^X' },
+                { prob: 0.15, rule: 'F[+X][-X]&X' },
+                { prob: 0.05, rule: '+F[+X][&X]^X' },
+                { prob: 0.15, rule: '[+X][-X]' },
+                { prob: 0.20, rule: '[-X][+X]X' },
+                { prob: 0.10, rule: '^X' },
+                { prob: 0.10, rule: '&X' },
                 { prob: 0.15, rule: '[+X]FX' },
                 { prob: 0.025, rule: '&F' },
                 { prob: 0.025, rule: '^F' }
