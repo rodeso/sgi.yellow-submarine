@@ -24,6 +24,9 @@ export class MyCoral extends THREE.Group {
             color = 0xff8866
         } = opts;
 
+        // optional texture passed via options
+        if (opts.texture) this.userData.texture = opts.texture;
+
         // store public properties if needed later
         this.userData.size = size;
         this.userData.complexity = complexity;
@@ -220,13 +223,65 @@ export class MyCoral extends THREE.Group {
         const g = new THREE.Group();
 
         // Branch instanced mesh
-        const branchGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 8);
+        // create a branch cylinder with reduced tessellation for performance
+        // (lower radial/height segments reduces index/triangle count)
+        const branchGeo = new THREE.CylinderGeometry(0.02, 0.02, 1, 8, 6);
         branchGeo.translate(0, 0.5, 0);
+        // Adjust cap vertex normals so displacement pushes caps outward radially,
+        // but blend with the original up-normal to avoid removing caps visually.
+        try {
+            branchGeo.computeVertexNormals();
+            const posAttr = branchGeo.getAttribute('position');
+            const normAttr = branchGeo.getAttribute('normal');
+            if (posAttr && normAttr) {
+                const p = posAttr.array;
+                const n = normAttr.array;
+                const cnt = posAttr.count;
+                for (let i = 0; i < cnt; i++) {
+                    const ix = i * 3;
+                    const y = p[ix + 1];
+                    // after translate, caps are near y==0 (bottom) or y==1 (top)
+                    if (y <= 0.001 || y >= 0.999) {
+                        // original normal
+                        const oy = n[ix + 1];
+                        // radial direction from center
+                        let rx = p[ix + 0];
+                        let rz = p[ix + 2];
+                        const rlen = Math.hypot(rx, rz);
+                        if (rlen > 1e-6) { rx /= rlen; rz /= rlen; } else { rx = 0; rz = 0; }
+                        // blend factor: stronger radial at rim, weaker at cap center
+                        const rimFactor = Math.min(1.0, Math.max(0.0, rlen / 0.06));
+                        const blend = 0.5 * rimFactor; // 0..0.5
+                        // blended normal = normalize( (1-blend)*up + blend*radial )
+                        const upX = 0, upY = oy >= 0 ? 1 : -1, upZ = 0;
+                        let bx = (1 - blend) * upX + blend * rx;
+                        let by = (1 - blend) * upY + blend * 0;
+                        let bz = (1 - blend) * upZ + blend * rz;
+                        const blen = Math.hypot(bx, by, bz) || 1.0;
+                        bx /= blen; by /= blen; bz /= blen;
+                        n[ix + 0] = bx; n[ix + 1] = by; n[ix + 2] = bz;
+                    }
+                }
+                normAttr.needsUpdate = true;
+            }
+        } catch (e) {}
         const branchMat = new THREE.MeshStandardMaterial({
             color: hexColor,
             metalness: 0.1,
-            roughness: 0.8
+            roughness: 0.8,
+            side: THREE.DoubleSide
         });
+        // if a texture was provided via options, use it as map / bump / displacement
+        if (this.userData && this.userData.texture) {
+            try {
+                branchMat.map = this.userData.texture;
+                branchMat.bumpMap = this.userData.texture;
+                branchMat.displacementMap = this.userData.texture;
+                branchMat.displacementScale = 0.04;
+                branchMat.bumpScale = 0.02;
+                branchMat.needsUpdate = true;
+            } catch (e) {}
+        }
         const branchInst = new THREE.InstancedMesh(branchGeo, branchMat, Math.max(1, branchMatrices.length));
         branchInst.name = 'branches';
         for (let i = 0; i < branchMatrices.length; i++) {
@@ -235,14 +290,67 @@ export class MyCoral extends THREE.Group {
         branchInst.instanceMatrix.needsUpdate = true;
         g.add(branchInst);
 
+        // If this coral was flagged to use a Perlin-noise shader, replace branch material
+        if (this.userData && this.userData.noise) {
+            try {
+                const shaderUniforms = {
+                    uTime: { value: 0.0 },
+                    uColor: { value: new THREE.Color(hexColor) },
+                    uMap: { value: this.userData.texture || null }
+                };
+                const noiseVert = `
+                    varying vec2 vUv;
+                    void main() {
+                        vUv = uv;
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `;
+                const noiseFrag = `
+                    varying vec2 vUv;
+                    uniform float uTime;
+                    uniform vec3 uColor;
+                    uniform sampler2D uMap;
+                    // Simple 2D noise (hash) - not full Perlin but good for subtle variation
+                    float hash(vec2 p) { p = vec2(dot(p, vec2(127.1,311.7)), dot(p, vec2(269.5,183.3))); return -1.0 + 2.0 * fract(sin(p.x+p.y) * 43758.5453123); }
+                    float noise(vec2 p) {
+                        vec2 i = floor(p);
+                        vec2 f = fract(p);
+                        float a = hash(i + vec2(0.0,0.0));
+                        float b = hash(i + vec2(1.0,0.0));
+                        float c = hash(i + vec2(0.0,1.0));
+                        float d = hash(i + vec2(1.0,1.0));
+                        vec2 u = f*f*(3.0-2.0*f);
+                        return mix(a, b, u.x) + (c - a)*u.y*(1.0 - u.x) + (d - b)*u.x*u.y;
+                    }
+                    void main() {
+                        vec2 uv = vUv * 3.0;
+                        float n = noise(uv + uTime * 0.1);
+                        vec3 base = uColor;
+                        vec4 tex = texture2D(uMap, vUv);
+                        vec3 col = mix(base, tex.rgb, 0.6) + n * 0.08;
+                        gl_FragColor = vec4(col, 1.0);
+                    }
+                `;
+                const shaderMat = new THREE.ShaderMaterial({
+                    uniforms: shaderUniforms,
+                    vertexShader: noiseVert,
+                    fragmentShader: noiseFrag
+                });
+                branchInst.material = shaderMat;
+            } catch (e) {}
+        }
+
         // Leaves instanced mesh (if any)
         if (leafMatrices.length > 0) {
             const leafGeo = new THREE.IcosahedronGeometry(0.2 * globalSize, 0);
-            const leafMat = new THREE.MeshStandardMaterial({
-                color: hexColor,
-                metalness: 0,
-                roughness: 0.8
-            });
+                const leafMat = new THREE.MeshStandardMaterial({
+                    color: hexColor,
+                    metalness: 0,
+                    roughness: 0.8
+                });
+                if (this.userData && this.userData.texture) {
+                    try { leafMat.map = this.userData.texture; leafMat.needsUpdate = true; } catch (e) {}
+                }
             const leafInst = new THREE.InstancedMesh(leafGeo, leafMat, leafMatrices.length);
             leafInst.name = 'leaves';
             for (let i = 0; i < leafMatrices.length; i++) {
@@ -268,14 +376,50 @@ export class MyCoral extends THREE.Group {
         const height = 0.6 * globalSize;
         const radius = 0.1 * globalSize;
         
-        const cylinderGeo = new THREE.CylinderGeometry(radius, radius * 0.8, height, 8);
+        // reduced tessellation cylinder for distant LOD to lower triangle count
+        const cylinderGeo = new THREE.CylinderGeometry(radius, radius * 0.8, height, 8, 6);
         cylinderGeo.translate(0, height / 2, 0); // Position base at origin
+        // Adjust cap normals for cylinder LOD so displacement affects rims correctly
+        try {
+            cylinderGeo.computeVertexNormals();
+            const posAttrC = cylinderGeo.getAttribute('position');
+            const normAttrC = cylinderGeo.getAttribute('normal');
+            if (posAttrC && normAttrC) {
+                const p = posAttrC.array;
+                const n = normAttrC.array;
+                const cnt = posAttrC.count;
+                for (let i = 0; i < cnt; i++) {
+                    const ix = i * 3;
+                    const y = p[ix + 1];
+                    // cylinder translated so base at y==0 and top at y==height
+                    if (y <= 0.001 || y >= (height - 0.001)) {
+                        let nx = p[ix + 0];
+                        let nz = p[ix + 2];
+                        const len = Math.hypot(nx, nz);
+                        if (len > 1e-6) {
+                            nx /= len; nz /= len;
+                        } else { nx = 0; nz = 0; }
+                        n[ix + 0] = nx; n[ix + 1] = 0; n[ix + 2] = nz;
+                    }
+                }
+                normAttrC.needsUpdate = true;
+            }
+        } catch (e) {}
         
         const cylinderMat = new THREE.MeshStandardMaterial({
             color: hexColor,
             metalness: 0.1,
-            roughness: 0.8
+            roughness: 0.8,
+            side: THREE.DoubleSide
         });
+        if (this.userData && this.userData.texture) {
+            try {
+                cylinderMat.map = this.userData.texture;
+                cylinderMat.displacementMap = this.userData.texture;
+                cylinderMat.displacementScale = 0.06;
+                cylinderMat.needsUpdate = true;
+            } catch (e) {}
+        }
         
         const cylinderMesh = new THREE.Mesh(cylinderGeo, cylinderMat);
         group.add(cylinderMesh);
@@ -354,6 +498,61 @@ export class MyCoral extends THREE.Group {
                 }
             }
         }
+        // update shader time uniform if present
+        if (this._coralShaderUniforms && this._coralShaderUniforms.uTime) {
+            this._coralShaderUniforms.uTime.value += delta || 0.016;
+        }
+    }
+
+    // Apply a simple Perlin-like noise shader to branch geometry for subtle natural variation
+    applyNoiseShader() {
+        try {
+            // find instanced mesh for branches
+            let branchInst = null;
+            this.traverse(obj => { if (obj && obj.isInstancedMesh && obj.name === 'branches') branchInst = obj; });
+            if (!branchInst) return;
+            const hexColor = this.userData.color || 0xff8866;
+            const shaderUniforms = {
+                uTime: { value: 0.0 },
+                uColor: { value: new THREE.Color(hexColor) },
+                uMap: { value: this.userData.texture || null }
+            };
+            const noiseVert = `
+                varying vec2 vUv;
+                void main() {
+                    vUv = uv;
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                }
+            `;
+            const noiseFrag = `
+                varying vec2 vUv;
+                uniform float uTime;
+                uniform vec3 uColor;
+                uniform sampler2D uMap;
+                float hash(vec2 p) { p = vec2(dot(p, vec2(127.1,311.7)), dot(p, vec2(269.5,183.3))); return -1.0 + 2.0 * fract(sin(p.x+p.y) * 43758.5453123); }
+                float noise(vec2 p) {
+                    vec2 i = floor(p);
+                    vec2 f = fract(p);
+                    float a = hash(i + vec2(0.0,0.0));
+                    float b = hash(i + vec2(1.0,0.0));
+                    float c = hash(i + vec2(0.0,1.0));
+                    float d = hash(i + vec2(1.0,1.0));
+                    vec2 u = f*f*(3.0-2.0*f);
+                    return mix(a, b, u.x) + (c - a)*u.y*(1.0 - u.x) + (d - b)*u.x*u.y;
+                }
+                void main() {
+                    vec2 uv = vUv * 3.0;
+                    float n = noise(uv + uTime * 0.1);
+                    vec3 base = uColor;
+                    vec4 tex = texture2D(uMap, vUv);
+                    vec3 col = mix(base, tex.rgb, 0.6) + n * 0.08;
+                    gl_FragColor = vec4(col, 1.0);
+                }
+            `;
+            const shaderMat = new THREE.ShaderMaterial({ uniforms: shaderUniforms, vertexShader: noiseVert, fragmentShader: noiseFrag });
+            branchInst.material = shaderMat;
+            this._coralShaderUniforms = shaderUniforms;
+        } catch (e) {}
     }
 }
 

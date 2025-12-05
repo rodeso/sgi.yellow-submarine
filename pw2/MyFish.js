@@ -82,12 +82,25 @@ class MyFish extends THREE.Object3D {
   this.bodyHeight = options.bodyHeight ?? 0.5;
   this.bodyWidth = options.bodyWidth ?? 0.08; 
 
+    // load scales texture and configure mapping
+    let scalesTex = null;
+    try {
+      const texLoader = new THREE.TextureLoader();
+      scalesTex = texLoader.load('textures/scales.png');
+      scalesTex.wrapS = THREE.RepeatWrapping;
+      scalesTex.wrapT = THREE.RepeatWrapping;
+      scalesTex.repeat.set(2, 1);
+    } catch (e) {
+      scalesTex = null;
+    }
+
     const material = new THREE.MeshStandardMaterial({
       color: this.color,
       metalness: 0.1,
       roughness: 0.6,
       flatShading: true,
-      side: THREE.DoubleSide
+      side: THREE.DoubleSide,
+      map: scalesTex
     });
 
   // Create mesh instances for LOD levels (share material)
@@ -208,6 +221,24 @@ class MyFish extends THREE.Object3D {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(indices);
+    // compute simple planar UVs based on X/Z extents
+    try {
+      const pos = positions;
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = pos[i], z = pos[i + 2];
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      const dx = (maxX - minX) || 1.0;
+      const dz = (maxZ - minZ) || 1.0;
+      const uvs = [];
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = pos[i], z = pos[i + 2];
+        uvs.push((x - minX) / dx, (z - minZ) / dz);
+      }
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    } catch (e) {}
     geometry.computeVertexNormals();
     return geometry;
   }
@@ -243,6 +274,24 @@ class MyFish extends THREE.Object3D {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(indices);
+    // compute simple planar UVs based on X/Z extents so scales texture maps reasonably
+    try {
+      const pos = positions;
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = pos[i], z = pos[i + 2];
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      const dx = (maxX - minX) || 1.0;
+      const dz = (maxZ - minZ) || 1.0;
+      const uvs = [];
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = pos[i], z = pos[i + 2];
+        uvs.push((x - minX) / dx, (z - minZ) / dz);
+      }
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    } catch (e) {}
     geometry.computeVertexNormals();
     return geometry;
   }

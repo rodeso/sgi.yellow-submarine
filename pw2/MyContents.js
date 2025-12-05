@@ -104,6 +104,13 @@ class MyContents  {
 
         const textureLoader = new THREE.TextureLoader();
 
+        // load small textures (expected 128..1024 sizes)
+        this.coralTexture = null;
+        this.scalesTexture = null;
+        try { this.coralTexture = textureLoader.load('textures/coral.png'); } catch (e) { this.coralTexture = null; }
+        try { this.scalesTexture = textureLoader.load('textures/scales.png'); } catch (e) { this.scalesTexture = null; }
+
+
         
 
         // plane related attributes
@@ -186,6 +193,7 @@ class MyContents  {
 
         // add plane to terrain group so it's organized
         this.terrainGroup.add(this.planeMesh);
+        
         this.app.scene.add(this.terrainGroup);
 
         // add other groups to scene
@@ -202,6 +210,14 @@ class MyContents  {
         for (let i = 0; i < this.maxCorals; ++i) {
             this.spawnRandomCoral();
         }
+
+        // Apply a Perlin-noise shader to the first coral to add subtle organic variation
+        try {
+            if (this.coralsGroup.children.length > 0) {
+                const first = this.coralsGroup.children[0];
+                if (first && typeof first.applyNoiseShader === 'function') first.applyNoiseShader();
+            }
+        } catch (e) {}
 
         // create an initial set of bubbles at random positions
         for (let i = 0; i < this.initialBubbles; ++i) {
@@ -228,6 +244,13 @@ class MyContents  {
         // Create and add submarine
         this.submarine = new MySubmarine();
         this.app.scene.add(this.submarine);
+        // Apply animated canvas texture to submarine body if available
+        try {
+            if (this.videoTexture && this.submarine && this.submarine.body && this.submarine.body.material) {
+                this.submarine.body.material.map = this.videoTexture;
+                this.submarine.body.material.needsUpdate = true;
+            }
+        } catch (e) {}
  
         // register submarine as a danger target so flock will avoid it
         if (this.flock) this.flock.addAvoidTarget(this.submarine, 4.0, 4.0);
@@ -254,7 +277,16 @@ class MyContents  {
                 }
                 if (this.axis) this.axis.visible = true;
     
-        console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
+                // Configure texture filtering / anisotropy now that renderer exists
+                try {
+                    const renderer = this.app && this.app.renderer;
+                    const maxAniso = renderer && renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 1;
+                    if (this.coralTexture) { this.coralTexture.anisotropy = maxAniso; this.coralTexture.minFilter = THREE.LinearMipMapLinearFilter; this.coralTexture.generateMipmaps = true; }
+                    if (this.scalesTexture) { this.scalesTexture.anisotropy = maxAniso; this.scalesTexture.minFilter = THREE.LinearMipMapLinearFilter; this.scalesTexture.generateMipmaps = true; }
+                    if (this.videoTexture) { this.videoTexture.anisotropy = Math.min(4, maxAniso); this.videoTexture.generateMipmaps = true; }
+                } catch (e) {}
+
+            console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
 
     }
 
@@ -549,7 +581,7 @@ class MyContents  {
         const size = 1.2 + Math.random() * 1.0;
         const complexity = 5 + Math.floor(Math.random() * 6); // 5..10
         const color = new THREE.Color().setHSL(0.02 + Math.random() * 0.25, 0.6, 0.5);
-        const coral = new MyCoral({ size: size, complexity: complexity, color: color.getHex() });
+        const coral = new MyCoral({ size: size, complexity: complexity, color: color.getHex(), texture: this.coralTexture });
         coral.position.set(cx, cy, cz);
         this.coralsGroup.add(coral);
         this.coralPool.push(coral);
@@ -623,6 +655,32 @@ class MyContents  {
         // compute delta once per frame for animated objects
         // when app.timePaused is true we pass delta = 0 so animations (bubbles, spawns, etc.) freeze
         const delta = (this.app && this.app.timePaused) ? 0 : this._clock.getDelta();
+
+        // update animated canvas (video-like) texture
+        try {
+            if (this._videoCtx && this.videoTexture) {
+                const t = ((typeof performance !== 'undefined') ? performance.now() : Date.now()) * 0.001;
+                const w = this._videoCanvas.width;
+                const h = this._videoCanvas.height;
+                const ctx = this._videoCtx;
+                // clear
+                ctx.fillStyle = '#0b2b3a';
+                ctx.fillRect(0, 0, w, h);
+                // moving gradient bands
+                for (let i = 0; i < 6; i++) {
+                    const x = (Math.sin(t * (0.5 + i * 0.25) + i) * 0.5 + 0.5) * w;
+                    ctx.fillStyle = `rgba(${50 + i*20},${80 + i*10},${120 + i*8},0.2)`;
+                    ctx.fillRect((x % w) - w, 0, w * 0.6, h);
+                }
+                // add subtle moving circles
+                for (let i = 0; i < 8; i++) {
+                    const cx = (Math.sin(t * (0.8 + i * 0.12) + i * 1.3) * 0.5 + 0.5) * w;
+                    const cy = (Math.cos(t * (0.6 + i * 0.08) + i * 0.7) * 0.5 + 0.5) * h;
+                    ctx.beginPath(); ctx.arc(cx, cy, 20 + (i % 3) * 8, 0, Math.PI * 2); ctx.fillStyle = `rgba(200,220,255,${0.03 + (i%3)*0.02})`; ctx.fill();
+                }
+                this.videoTexture.needsUpdate = true;
+            }
+        } catch (e) {}
 
         // update bubble animation for pool
         const bubbleUpdateStart = now();
