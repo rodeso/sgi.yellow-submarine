@@ -40,6 +40,17 @@ class MyContents  {
         this._logInterval = 0.5;
         // track real time for logging so logs can appear even when animations are paused
         this._lastLogTime = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+        this._perfSamples = {
+            frame: 0,
+            bubbleUpdate: 0,
+            bubbleSpawn: 0,
+            bubbleLegacy: 0,
+            flock: 0,
+            coral: 0,
+            submarine: 0,
+            submarineCollision: 0,
+            total: 0
+        };
 
         // clock for per-frame delta used by bubbles / animated objects
         this._clock = new THREE.Clock(); 
@@ -600,17 +611,29 @@ class MyContents  {
      * 
      */
     update() {
+        const now = () => (typeof performance !== 'undefined') ? performance.now() : Date.now();
+        const frameStart = now();
+        let bubbleUpdateTime = 0;
+        let bubbleSpawnTime = 0;
+        let bubbleLegacyTime = 0;
+        let flockTime = 0;
+        let coralTime = 0;
+        let submarineTime = 0;
+        let submarineCollisionTime = 0;
         // compute delta once per frame for animated objects
         // when app.timePaused is true we pass delta = 0 so animations (bubbles, spawns, etc.) freeze
         const delta = (this.app && this.app.timePaused) ? 0 : this._clock.getDelta();
 
         // update bubble animation for pool
+        const bubbleUpdateStart = now();
         for (let i = 0; i < this.bubblePool.length; ++i) {
             const b = this.bubblePool[i];
             if (b) b.update(delta);
         }
+        bubbleUpdateTime += now() - bubbleUpdateStart;
 
         // spawn new bubbles over time until pool full
+        const bubbleSpawnStart = now();
         this._spawnTimer += delta;
         if (this._spawnTimer >= this.spawnInterval) {
             this._spawnTimer = 0;
@@ -621,30 +644,40 @@ class MyContents  {
                 if (Math.random() < 0.25) this.spawnRandomBubble();
             }
         }
+        bubbleSpawnTime += now() - bubbleSpawnStart;
 
         // update legacy single bubble if present
+        const bubbleLegacyStart = now();
         if (this.bubble) {
             this.bubble.update(delta);
         }
+        bubbleLegacyTime += now() - bubbleLegacyStart;
 
         // Update flock (boids) if present. This replaces the previous per-fish cluster/path logic.
+        const flockStart = now();
         if (this.flock) {
             this.flock.update(delta);
         }
+        flockTime += now() - flockStart;
 
+        const coralStart = now();
         for (let i = 0; i < this.coralPool.length; ++i) {
             const c = this.coralPool[i];
             if (c) c.update(delta);
             
         }
+        coralTime += now() - coralStart;
 
         // Update submarine
+        const submarineStart = now();
         if (this.submarine) {
             this.submarine.handleKeyboard(this.keysPressed);
             this.submarine.update(delta);
         }
+        submarineTime += now() - submarineStart;
 
         // Submarine vs scene BVH collisions: if enabled, test submarine bounding sphere
+        const submarineCollisionStart = now();
         if (this.submarine && this.enableCollisions) {
             try {
                 // diagnostic: ensure we have BVH helpers built
@@ -729,6 +762,40 @@ class MyContents  {
                 }
             } catch (e) {
                 // ignore collision errors
+        submarineCollisionTime += now() - submarineCollisionStart;
+
+        const totalTime = now() - frameStart;
+        const perf = this._perfSamples;
+        perf.frame++;
+        perf.bubbleUpdate += bubbleUpdateTime;
+        perf.bubbleSpawn += bubbleSpawnTime;
+        perf.bubbleLegacy += bubbleLegacyTime;
+        perf.flock += flockTime;
+        perf.coral += coralTime;
+        perf.submarine += submarineTime;
+        perf.submarineCollision += submarineCollisionTime;
+        perf.total += totalTime;
+        if (perf.frame % 120 === 0) {
+            const denom = perf.frame;
+            console.info('[Perf][Contents]',
+                'bubbles:', (perf.bubbleUpdate / denom).toFixed(3), 'ms',
+                'spawn:', (perf.bubbleSpawn / denom).toFixed(3), 'ms',
+                'legacy:', (perf.bubbleLegacy / denom).toFixed(3), 'ms',
+                'flock:', (perf.flock / denom).toFixed(3), 'ms',
+                'coral:', (perf.coral / denom).toFixed(3), 'ms',
+                'sub:', (perf.submarine / denom).toFixed(3), 'ms',
+                'subColl:', (perf.submarineCollision / denom).toFixed(3), 'ms',
+                'total:', (perf.total / denom).toFixed(3), 'ms');
+            perf.frame = 0;
+            perf.bubbleUpdate = 0;
+            perf.bubbleSpawn = 0;
+            perf.bubbleLegacy = 0;
+            perf.flock = 0;
+            perf.coral = 0;
+            perf.submarine = 0;
+            perf.submarineCollision = 0;
+            perf.total = 0;
+        }
             }
         }
 

@@ -33,6 +33,14 @@ class MyApp  {
         this.contents = null
         // global time pause flag (used by contents to freeze time-based updates)
         this.timePaused = false
+        this._renderPerf = {
+            frame: 0,
+            camera: 0,
+            contents: 0,
+            controls: 0,
+            render: 0,
+            total: 0
+        }
     }
     /**
      * initializes the application
@@ -162,12 +170,22 @@ class MyApp  {
     * the main render function. Called in a requestAnimationFrame loop
     */
     render () {
+        const now = () => (typeof performance !== 'undefined') ? performance.now() : Date.now();
+        const frameStart = now();
+        let cameraTime = 0;
+        let contentsTime = 0;
+        let controlsTime = 0;
+        let renderTime = 0;
         this.stats.begin()
+        const cameraStart = now();
         this.updateCameraIfRequired()
+        cameraTime += now() - cameraStart;
 
         // update the animation if contents were provided
         if (this.activeCamera !== undefined && this.activeCamera !== null) {
+            const contentsStart = now();
             this.contents.update()
+            contentsTime += now() - contentsStart;
         }
 
         // Only update OrbitControls for non-submarine cameras. OrbitControls
@@ -175,17 +193,45 @@ class MyApp  {
         // orientation when updated. Skip updating it for the Submarine
         // first-person camera which manages orientation manually.
         if (this.controls && this.activeCameraName !== 'Submarine') {
+            const controlsStart = now();
             this.controls.update();
+            controlsTime += now() - controlsStart;
         }
 
         // render the scene
+        const renderStart = now();
         this.renderer.render(this.scene, this.activeCamera);
+        renderTime += now() - renderStart;
 
         // subsequent async calls to the render loop
         requestAnimationFrame( this.render.bind(this) );
 
         this.lastCameraName = this.activeCameraName
         this.stats.end()
+
+        const totalTime = now() - frameStart;
+        const perf = this._renderPerf;
+        perf.frame++;
+        perf.camera += cameraTime;
+        perf.contents += contentsTime;
+        perf.controls += controlsTime;
+        perf.render += renderTime;
+        perf.total += totalTime;
+        if (perf.frame % 120 === 0) {
+            const denom = perf.frame;
+            console.info('[Perf][App]',
+                'camera:', (perf.camera / denom).toFixed(3), 'ms',
+                'contents:', (perf.contents / denom).toFixed(3), 'ms',
+                'controls:', (perf.controls / denom).toFixed(3), 'ms',
+                'render:', (perf.render / denom).toFixed(3), 'ms',
+                'frame:', (perf.total / denom).toFixed(3), 'ms');
+            perf.frame = 0;
+            perf.camera = 0;
+            perf.contents = 0;
+            perf.controls = 0;
+            perf.render = 0;
+            perf.total = 0;
+        }
     }
 }
 

@@ -17,6 +17,8 @@ class MyFlock {
   this.wSeparation = options.wSeparation ?? 2.35;
     this.wAlignment = options.wAlignment ?? 2.0;
     this.wCohesion = options.wCohesion ?? 1.3;
+    this.maxNeighbors = Math.max(1, options.maxNeighbors ?? 64);
+      this.neighborCacheTTL = Math.max(0, options.neighborCacheTTL ?? 1);
 
   // Grouped spawning support
   this.groupCount = (options.groupCount !== undefined) ? options.groupCount : 6;
@@ -45,7 +47,23 @@ class MyFlock {
   this.groupPaths = options.groupPaths || null; // optional array of keyframe arrays per group
   this.pathWeight = options.pathWeight ?? 0.3; // how strongly boids follow group path
   this.groupPathSpeeds = options.groupPathSpeeds || null; // optional per-group time scale
-  this._groupPathTimes = [];
+    this._groupPathTimes = [];
+
+  // BVH debug logging helpers
+  this._lastBVHMode = false;
+  this._bvhLogCounter = 0;
+    this._perfLogCounter = 0;
+    this._perfSamples = {
+      frame: 0,
+      neighborTime: 0,
+      avoidanceTime: 0,
+      collisionTime: 0,
+      totalTime: 0,
+      boidCount: 0
+    };
+    this._frameId = 0;
+    this._neighborCache = [];
+    this._sharedNeighborSphere = new THREE.Sphere();
 
     this.group = new THREE.Group();
     this.boids = [];
@@ -199,6 +217,7 @@ class MyFlock {
       }
       this._groupPathTimes[g] = Math.random() * (this.groupPaths[g][this.groupPaths[g].length - 1].t || 6);
     }
+    this._neighborCache = this.boids.map(() => ({ frame: -Infinity, data: [] }));
   }
 
   // Simple keyframe sampler (linear) returns { pos, tangent }
@@ -260,6 +279,9 @@ class MyFlock {
     // rebuild BVH
     try {
       const bvhOpts = (this.app && this.app.contents && this.app.contents.bvhOptions) ? this.app.contents.bvhOptions : undefined;
+      if (this._lastBVHMode) {
+        console.debug('[BVH] rebuilding geometry for', boidCount, 'boids');
+      }
       this.bvhGeometry.boundsTree = new MeshBVH(this.bvhGeometry, bvhOpts);
       this._bvhNeedsRebuild = false;
     } catch (e) {
@@ -268,23 +290,25 @@ class MyFlock {
   }
 
   // Query boid neighbors using BVH; returns array of boid indices
-  _queryNeighborsBVH(center, radius) {
-    const neighbors = [];
-    if (!this.bvhGeometry || !this.bvhGeometry.boundsTree) return neighbors;
-    const sphere = new THREE.Sphere(center, radius);
-    const seen = new Set();
+  _queryNeighborsBVH(center, radius, maxCount = Infinity, targetArray = null) {
+    const result = targetArray || [];
+    result.length = 0;
+    if (!this.bvhGeometry || !this.bvhGeometry.boundsTree) return result;
+    const sphere = this._sharedNeighborSphere;
+    sphere.center.copy(center);
+    sphere.radius = radius;
+    const limit = (typeof maxCount === 'number' && maxCount > 0) ? maxCount : Infinity;
     this.bvhGeometry.boundsTree.shapecast({
       intersectsBounds: box => box.intersectsSphere(sphere),
       intersectsTriangle: (tri, triangleIndex) => {
-        // one triangle per boid; triangleIndex is the triangle id
-        const boidIndex = triangleIndex;
-        if (!seen.has(boidIndex)) {
-          seen.add(boidIndex);
-          neighbors.push(boidIndex);
+        result.push(triangleIndex);
+        if (result.length >= limit) {
+          return true;
         }
+        return false;
       }
     });
-    return neighbors;
+    return result;
   }
 
   // Create a debug mesh + helper for the current BVH. Adds an internal mesh and helper objects.
@@ -340,6 +364,11 @@ class MyFlock {
   }
   update(delta) {
     if (!delta) return;
+    this._frameId++;
+    const frameStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+    let neighborTime = 0;
+    let avoidanceTime = 0;
+    let collisionTime = 0;
     // update obstacles in contents so collision queries are fresh
     try {
       if (this.app && this.app.contents && typeof this.app.contents._updateObstacles === 'function') {
@@ -398,8 +427,15 @@ class MyFlock {
     }
     // spatial neighbor search - use BVH when available and enabled
     const useBVHGlobal = (this.app && this.app.contents && this.app.contents.enableBVH && this.bvhGeometry);
+    if (useBVHGlobal !== this._lastBVHMode) {
+      console.info('[BVH] Neighbor search mode:', useBVHGlobal ? 'Accelerated' : 'Brute-force');
+      this._lastBVHMode = useBVHGlobal;
+    }
     if (useBVHGlobal) {
       try { this._updateBVHGeometry(); } catch (e) {}
+    }
+    if (!this._neighborCache || this._neighborCache.length !== this.boids.length) {
+      this._neighborCache = this.boids.map(() => ({ frame: -Infinity, data: [] }));
     }
     for (let i = 0; i < this.boids.length; i++) {
       const bi = this.boids[i];
@@ -412,8 +448,18 @@ class MyFlock {
       let total = 0;
 
       const useBVH = useBVHGlobal;
+      const neighborStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
       if (useBVH) {
-        const neigh = this._queryNeighborsBVH(posi, this.perception);
+        const cacheEntry = this._neighborCache[i] || (this._neighborCache[i] = { frame: -Infinity, data: [] });
+        if (!cacheEntry.data) cacheEntry.data = [];
+        if ((this._frameId - cacheEntry.frame) > this.neighborCacheTTL) {
+          this._queryNeighborsBVH(posi, this.perception, this.maxNeighbors, cacheEntry.data);
+          cacheEntry.frame = this._frameId;
+        }
+        const neigh = cacheEntry.data;
+        if ((this._bvhLogCounter++ % 120 === 0)) {
+          console.debug(`[BVH] Boid ${i} has ${neigh.length} neighbors within ${this.perception.toFixed(2)}`);
+        }
         for (let idx of neigh) {
           if (idx === i) continue;
           const bj = this.boids[idx];
@@ -446,7 +492,8 @@ class MyFlock {
             total++;
           }
         }
-      }
+  }
+  neighborTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - neighborStart;
 
       // include leaders as neighbors for separation/alignment/cohesion, weighted
       if (this.leaders && this.leaders.length > 0) {
@@ -490,6 +537,7 @@ class MyFlock {
       // avoidance for dangerous targets (e.g., submarine)
       let steerAvoid = new THREE.Vector3();
       let avoidCount = 0;
+      const avoidStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
       if (this.avoidTargets && this.avoidTargets.length > 0) {
         for (let at of this.avoidTargets) {
           if (!at || !at.target) continue;
@@ -507,8 +555,10 @@ class MyFlock {
           }
         }
       }
+      avoidanceTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - avoidStart;
 
       // collisions with scene obstacles using BVH triangle proximity
+      const collisionStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
       try {
         if (this.app && this.app.contents && this.app.contents.enableCollisions) {
           const contents = this.app.contents;
@@ -549,6 +599,7 @@ class MyFlock {
           }
         }
       } catch (e) {}
+      collisionTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - collisionStart;
 
       // combine forces and integrate
       const accel = new THREE.Vector3();
@@ -696,6 +747,22 @@ class MyFlock {
 
       // advance fish animation (tail, etc.)
       if (bi.fish && typeof bi.fish.update === 'function') bi.fish.update(delta);
+    }
+    const frameEnd = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+    this._perfSamples.frame++;
+    this._perfSamples.neighborTime += neighborTime;
+    this._perfSamples.avoidanceTime += avoidanceTime;
+    this._perfSamples.collisionTime += collisionTime;
+    this._perfSamples.totalTime += (frameEnd - frameStart);
+    this._perfSamples.boidCount = this.boids.length;
+    if (this._perfSamples.frame % 120 === 0) {
+      const f = this._perfSamples.frame;
+      console.info('[Perf] avg neighbor:', (this._perfSamples.neighborTime / f).toFixed(3), 'ms, avoidance:', (this._perfSamples.avoidanceTime / f).toFixed(3), 'ms, collision:', (this._perfSamples.collisionTime / f).toFixed(3), 'ms, total update:', (this._perfSamples.totalTime / f).toFixed(3), 'ms for', this._perfSamples.boidCount, 'boids');
+      this._perfSamples.frame = 0;
+      this._perfSamples.neighborTime = 0;
+      this._perfSamples.avoidanceTime = 0;
+      this._perfSamples.collisionTime = 0;
+      this._perfSamples.totalTime = 0;
     }
   }
 }
