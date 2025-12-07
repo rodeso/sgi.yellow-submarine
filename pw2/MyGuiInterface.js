@@ -249,9 +249,9 @@ class MyGuiInterface  {
             this.contents.enableCollisions = v;
             console.log('Collisions:', v);
         });
-        bvHFolder.add(this.contents, 'showCollisionSpheres').name('Show Collision Spheres').onChange((v) => {
-            this.contents.showCollisionSpheres = v;
-            if (v) this.contents.buildObstacleVisuals(); else this.contents._collisionSpheres.forEach(s => { if (s.parent) s.parent.remove(s); });
+
+        bvHFolder.add(this.contents, 'showCollisionSphere').name('Show Collision Sphere').onChange((v) => {
+            this.contents.showCollisionSphere = v;
         });
 
         bvHFolder.add(this.contents, 'showBVHHelper').name('Show All BVH Helpers').onChange((v) => {
