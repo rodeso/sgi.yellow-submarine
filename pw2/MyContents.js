@@ -713,12 +713,30 @@ class MyContents  {
                 const sub = this.submarine;
                 // Use only the submarine body for collision detection
                 const collisionMesh = sub.body || sub;
-                const box = new THREE.Box3().setFromObject(collisionMesh);
-                if (!box.isEmpty()) {
-                    const sphere = new THREE.Sphere();
-                    box.getBoundingSphere(sphere);
-                    // Reduce sphere radius for tighter collision
-                    sphere.radius *= 0.6;
+                
+                // Get bounding box in local space to preserve shape
+                const localBox = new THREE.Box3().setFromBufferAttribute(collisionMesh.geometry.getAttribute('position'));
+                const size = new THREE.Vector3();
+                localBox.getSize(size);
+                
+                // Create ellipsoid dimensions (squashed sphere)
+                const ellipsoidScale = new THREE.Vector3(
+                    size.x * 0.5,  // width
+                    size.y * 0.5,  // height
+                    size.z * 0.5   // length
+                );
+                
+                // Get submarine position and rotation
+                const subPosition = new THREE.Vector3();
+                sub.getWorldPosition(subPosition);
+                const subRotation = new THREE.Quaternion();
+                sub.getWorldQuaternion(subRotation);
+                
+                // For sphere collision test, use average radius
+                const avgRadius = (ellipsoidScale.x + ellipsoidScale.y + ellipsoidScale.z) / 3 * 0.8;
+                const sphere = new THREE.Sphere(subPosition, avgRadius);
+                
+                if (!localBox.isEmpty()) {
                     
                     // Collect scene meshes with BVH trees
                     const candidateMeshes = [];
@@ -773,7 +791,7 @@ class MyContents  {
                         }
                     }
                     
-                    // Update collision sphere helper visualization for submarine
+                    // Update collision sphere helper visualization for submarine (as ellipsoid)
                     if (this.showCollisionSphere) {
                         if (!this._collisionSphereHelper) {
                             const geom = new THREE.SphereGeometry(1, 16, 12);
@@ -786,8 +804,16 @@ class MyContents  {
                             this._collisionSphereHelper = new THREE.Mesh(geom, mat);
                             this.app.scene.add(this._collisionSphereHelper);
                         }
-                        this._collisionSphereHelper.position.copy(sphere.center);
-                        this._collisionSphereHelper.scale.setScalar(sphere.radius + 0.01);
+                        // Position at submarine center
+                        this._collisionSphereHelper.position.copy(subPosition);
+                        // Set ellipsoid scale to match submarine dimensions
+                        this._collisionSphereHelper.scale.set(
+                            ellipsoidScale.x * 1.2,
+                            ellipsoidScale.y * 1.2,
+                            ellipsoidScale.z * 1.2
+                        );
+                        // Rotate with submarine
+                        this._collisionSphereHelper.quaternion.copy(subRotation);
                         this._collisionSphereHelper.visible = true;
                         
                         // Also show collision spheres for obstacles (corals, rocks)
