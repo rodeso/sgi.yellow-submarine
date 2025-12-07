@@ -732,9 +732,13 @@ class MyContents  {
                 const subRotation = new THREE.Quaternion();
                 sub.getWorldQuaternion(subRotation);
                 
-                // For sphere collision test, use average radius
-                const avgRadius = (ellipsoidScale.x + ellipsoidScale.y + ellipsoidScale.z) / 3 * 0.8;
-                const sphere = new THREE.Sphere(subPosition, avgRadius);
+                // Use ellipsoid collision by sampling multiple points
+                const collisionMultiplier = 1.2;
+                const ellipsoidRadii = new THREE.Vector3(
+                    ellipsoidScale.x * collisionMultiplier,
+                    ellipsoidScale.y * collisionMultiplier,
+                    ellipsoidScale.z * collisionMultiplier
+                );
                 
                 if (!localBox.isEmpty()) {
                     
@@ -752,31 +756,62 @@ class MyContents  {
                     addMeshesFromGroup(this.rocksGroup);
                     addMeshesFromGroup(this.terrainGroup);
                     
-                    // Query collisions with small buffer
-                    const collisions = this.getBVHCollisions(sphere.center, sphere.radius + 0.01, candidateMeshes);
+                    // Debug: log candidate meshes count occasionally
+                    if (Math.random() < 0.1) { // 1% chance to log
+                        console.log('Collision candidates:', candidateMeshes.length, 
+                                    'corals:', this.coralsGroup.children.length);
+                    }
+                    
+                    // Sample multiple points on the ellipsoid surface for collision detection
+                    // Simplified for performance - more points at the front for forward movement
+                    const samplePoints = [
+                        // Center point (most important!)
+                        new THREE.Vector3(0, 0, 0),
+                        // Cardinal directions
+                        new THREE.Vector3(ellipsoidRadii.x, 0, 0),  // right
+                        new THREE.Vector3(-ellipsoidRadii.x, 0, 0), // left
+                        new THREE.Vector3(0, ellipsoidRadii.y, 0),  // top
+                        new THREE.Vector3(0, -ellipsoidRadii.y, 0), // bottom
+                        new THREE.Vector3(0, 0, ellipsoidRadii.z),  // front (full)
+                        new THREE.Vector3(0, 0, -ellipsoidRadii.z), // back
+                        // Extra front coverage for forward movement
+                        new THREE.Vector3(0, 0, ellipsoidRadii.z * 0.6),  // front mid
+                        new THREE.Vector3(ellipsoidRadii.x * 0.5, 0, ellipsoidRadii.z * 0.8),  // front-right
+                        new THREE.Vector3(-ellipsoidRadii.x * 0.5, 0, ellipsoidRadii.z * 0.8), // front-left
+                        new THREE.Vector3(0, ellipsoidRadii.y * 0.5, ellipsoidRadii.z * 0.8),  // front-top
+                        new THREE.Vector3(0, -ellipsoidRadii.y * 0.5, ellipsoidRadii.z * 0.8), // front-bottom
+                    ];
                     
                     let totalPush = new THREE.Vector3();
                     let count = 0;
                     
-                    for (const c of collisions) {
-                        // Skip collisions against submarine's own meshes
-                        let m = c.mesh;
-                        let p = m;
-                        let isSelf = false;
-                        while (p) {
-                            if (p === sub) { isSelf = true; break; }
-                            p = p.parent;
+                    // Test each sample point (rotated with submarine)
+                    for (const localPoint of samplePoints) {
+                        const worldPoint = localPoint.clone().applyQuaternion(subRotation).add(subPosition);
+                        
+                        // Larger radius for better collision detection with corals
+                        const collisions = this.getBVHCollisions(worldPoint, 0.3, candidateMeshes);
+                        
+                        for (const c of collisions) {
+                            // Skip collisions against submarine's own meshes
+                            let m = c.mesh;
+                            let p = m;
+                            let isSelf = false;
+                            while (p) {
+                                if (p === sub) { isSelf = true; break; }
+                                p = p.parent;
+                            }
+                            if (isSelf) continue;
+                            
+                            const dir = worldPoint.clone().sub(c.closest);
+                            if (dir.lengthSq() === 0) dir.set((Math.random() - 0.5), 0.1, (Math.random() - 0.5));
+                            dir.normalize();
+                            
+                            const pushStrength = Math.max(0.1, Math.min(0.5, c.penetration));
+                            const push = dir.multiplyScalar(pushStrength);
+                            totalPush.add(push);
+                            count++;
                         }
-                        if (isSelf) continue;
-                        
-                        const dir = sphere.center.clone().sub(c.closest);
-                        if (dir.lengthSq() === 0) dir.set((Math.random() - 0.5), 0.1, (Math.random() - 0.5));
-                        dir.normalize();
-                        
-                        const pushStrength = Math.max(0.1, Math.min(0.5, c.penetration));
-                        const push = dir.multiplyScalar(pushStrength);
-                        totalPush.add(push);
-                        count++;
                     }
                     
                     if (count > 0) {
@@ -806,19 +841,51 @@ class MyContents  {
                         }
                         // Position at submarine center
                         this._collisionSphereHelper.position.copy(subPosition);
-                        // Set ellipsoid scale to match submarine dimensions
+                        // Set ellipsoid scale to match submarine dimensions (using same multiplier)
                         this._collisionSphereHelper.scale.set(
-                            ellipsoidScale.x * 1.2,
-                            ellipsoidScale.y * 1.2,
-                            ellipsoidScale.z * 1.2
+                            ellipsoidScale.x * collisionMultiplier,
+                            ellipsoidScale.y * collisionMultiplier,
+                            ellipsoidScale.z * collisionMultiplier
                         );
                         // Rotate with submarine
                         this._collisionSphereHelper.quaternion.copy(subRotation);
                         this._collisionSphereHelper.visible = true;
                         
                         // Also show collision spheres for obstacles (corals, rocks)
+                        // Find which LOD level meshes are currently active/visible
+                        const activeMeshes = new Map(); // mesh uuid -> mesh
+                        
                         for (const mesh of candidateMeshes) {
-                            const uuid = mesh.uuid;
+                            // Check if this mesh is inside a LOD object
+                            let parent = mesh.parent;
+                            let isInLOD = false;
+                            
+                            while (parent) {
+                                if (parent.isLOD) {
+                                    // This mesh is inside a LOD, check if it's the visible one
+                                    const visibleLODChild = parent.children.find(c => c.visible);
+                                    if (visibleLODChild === mesh || (visibleLODChild && visibleLODChild.children.includes(mesh))) {
+                                        activeMeshes.set(mesh.uuid, mesh);
+                                    }
+                                    isInLOD = true;
+                                    break;
+                                }
+                                parent = parent.parent;
+                            }
+                            
+                            // If not in LOD, just check direct visibility
+                            if (!isInLOD && mesh.visible) {
+                                activeMeshes.set(mesh.uuid, mesh);
+                            }
+                        }
+                        
+                        // Hide all helpers first
+                        for (const helper of this._obstacleHelpers.values()) {
+                            helper.visible = false;
+                        }
+                        
+                        // Create/update helpers for active meshes only
+                        for (const [uuid, mesh] of activeMeshes) {
                             let helper = this._obstacleHelpers.get(uuid);
                             if (!helper) {
                                 const helperGeom = new THREE.SphereGeometry(1, 12, 8);
@@ -832,7 +899,7 @@ class MyContents  {
                                 this._obstacleHelpers.set(uuid, helper);
                                 this.app.scene.add(helper);
                             }
-                            // Get mesh bounding sphere for visualization
+                            // Get bounding sphere for this specific mesh
                             const meshBox = new THREE.Box3().setFromObject(mesh);
                             const meshSphere = new THREE.Sphere();
                             meshBox.getBoundingSphere(meshSphere);

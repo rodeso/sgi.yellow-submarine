@@ -280,7 +280,7 @@ class MyFlock {
     try {
       const bvhOpts = (this.app && this.app.contents && this.app.contents.bvhOptions) ? this.app.contents.bvhOptions : undefined;
       if (this._lastBVHMode) {
-        console.debug('[BVH] rebuilding geometry for', boidCount, 'boids');
+        //console.debug('[BVH] rebuilding geometry for', boidCount, 'boids');
       }
       this.bvhGeometry.boundsTree = new MeshBVH(this.bvhGeometry, bvhOpts);
       this._bvhNeedsRebuild = false;
@@ -590,7 +590,7 @@ class MyFlock {
                 try {
                   const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
                   if (contents && (now - (contents._lastCollisionLog || 0) > 500)) {
-                    console.log('Boid BVH collision: boid', i, 'penetration', penetration.toFixed(3), 'mesh', (c.mesh && c.mesh.name) ? c.mesh.name : c.mesh && c.mesh.uuid);
+                    //console.log('Boid BVH collision: boid', i, 'penetration', penetration.toFixed(3), 'mesh', (c.mesh && c.mesh.name) ? c.mesh.name : c.mesh && c.mesh.uuid);
                     contents._lastCollisionLog = now;
                   }
                 } catch (e) {}
