@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { MeshBVH, acceleratedRaycast, MeshBVHHelper } from '../lib/three-mesh-bvh/index.module.js';
-import { MyAxis } from './MyAxis.js';
 import { MyRock } from './MyRock.js';
 import { MyBubble } from './MyBubble.js';
 import { MyCoral } from './MyCoral.js';
@@ -18,7 +17,6 @@ class MyContents  {
     */ 
     constructor(app) {
         this.app = app
-        this.axis = null
         this.wireframe = false
         this.enableBVH = false;
         this.showBVHHelper = false;
@@ -133,66 +131,39 @@ class MyContents  {
      * initializes the contents
      */
     init() {
-       
-        // create once 
-        if (this.axis === null) {
-            // create and attach the axis to the scene
-            this.axis = new MyAxis(this)
-            this.app.scene.add(this.axis)
-        }
 
         // add an ambient light
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6); // white ambient, 60% intensity
+        const ambientLight = new THREE.AmbientLight(0x2d4b96, 0.3); // white ambient, 60% intensity
+        ambientLight.visible = true;
         this.app.scene.add(ambientLight);
 
-        // hemisphere light to simulate sky (cool) and ground (warm) contribution
-        const hemiLight = new THREE.HemisphereLight(0x87ceeb, 0x444444, 0.25); // skyBlue / dark ground
-        this.app.scene.add(hemiLight);
-
         // strong directional "sun" light to create daytime feel with shadows
-        const sunLight = new THREE.DirectionalLight(0xffffff, 1.4); // stronger than default
-        sunLight.position.set(10, 20, 10);
-        sunLight.target.position.set(0, 0, 0);
-        sunLight.castShadow = true;
+        this.sunLight = new THREE.DirectionalLight(0x2d4b96, 1.4); // stronger than default
+        this.sunLight.position.set(10, 20, 10);
+        this.sunLight.target.position.set(0, 0, 0);
+        this.sunLight.castShadow = true;
         // configure shadow map for reasonable quality
-        sunLight.shadow.mapSize.width = 2048;
-        sunLight.shadow.mapSize.height = 2048;
+        this.sunLight.shadow.mapSize.width = 2048;
+        this.sunLight.shadow.mapSize.height = 2048;
         const d = 15;
-        sunLight.shadow.camera.left = -d;
-        sunLight.shadow.camera.right = d;
-        sunLight.shadow.camera.top = d;
-        sunLight.shadow.camera.bottom = -d;
-        sunLight.shadow.camera.near = 1;
-        sunLight.shadow.camera.far = 100;
+        this.sunLight.shadow.camera.left = -d;
+        this.sunLight.shadow.camera.right = d;
+        this.sunLight.shadow.camera.top = d;
+        this.sunLight.shadow.camera.bottom = -d;
+        this.sunLight.shadow.camera.near = 1;
+        this.sunLight.shadow.camera.far = 100;
+        this.sunLight.visible = true;
         // add to scene (target is already set above)
-        this.app.scene.add(sunLight);
-        this.app.scene.add(sunLight.target);
+        this.app.scene.add(this.sunLight);
+        this.app.scene.add(this.sunLight.target);
 
-
-        // add a spot light (exposed as this.spotLight so GUI can control it)
-        this.spotLight = new THREE.SpotLight( 0xffffff );
-        this.spotLight.intensity = 15;
-        this.spotLight.distance = 20;
-        this.spotLight.angle = Math.PI / 4;
-        this.spotLight.penumbra = 0;
-        this.spotLight.decay = 0;
-        this.spotLight.position.set(5,10,2);
-        this.spotLight.target.position.set(1,0,1);
-        this.spotLight.visible = false; // Disabled by default
-        // ensure target is part of scene so moving it has effect
-        this.app.scene.add( this.spotLight.target );
-        this.app.scene.add( this.spotLight );
-
-        // helper to visualize spotlight cone
-        this.spotLightHelper = new THREE.SpotLightHelper( this.spotLight );
-        this.spotLightHelper.visible = false; // Hide helper by default
-        this.app.scene.add( this.spotLightHelper )
 
         // Create a Plane Mesh with basic material (floor/background)
         let plane = new THREE.PlaneGeometry( 20, 20 );
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
+        this.planeMesh.receiveShadow = true;
 
         // add plane to terrain group so it's organized
         this.terrainGroup.add(this.planeMesh);
@@ -208,6 +179,8 @@ class MyContents  {
         // create and add a rock to the scene
         const rock = new MyRock({ size: 0.5, detail: 0, rockTexture: this.rockTexture });
         rock.position.set(1, 0.2, 1);
+        rock.castShadow = true;
+        rock.receiveShadow = true;
         this.rocksGroup.add(rock);
 
         for (let i = 0; i < this.maxCorals; ++i) {
@@ -245,8 +218,10 @@ class MyContents  {
                 }
 
         // Create and add submarine
-        this.submarine = new MySubmarine();
-        this.app.scene.add(this.submarine);
+    this.submarine = new MySubmarine();
+    this.submarine.castShadow = true;
+    this.submarine.receiveShadow = true;
+    this.app.scene.add(this.submarine);
         // Apply animated canvas texture to submarine body if available
         try {
             if (this.videoTexture && this.submarine && this.submarine.body && this.submarine.body.material) {
@@ -278,7 +253,6 @@ class MyContents  {
                 } catch (e) {
                     // ignore BVH build failures
                 }
-                if (this.axis) this.axis.visible = true;
     
                 // Configure texture filtering / anisotropy now that renderer exists
                 try {
@@ -417,11 +391,6 @@ class MyContents  {
         return collisions;
     }
 
-            // Toggle axis visibility so clicks won't hit it when hidden
-            toggleAxisVisible(visible) {
-                if (this.axis) this.axis.visible = visible;
-            }
-
             // Toggle BVH helper visualization for the flock
             toggleFlockBVHHelper(visible) {
                 if (!this.flock) return;
@@ -555,7 +524,9 @@ class MyContents  {
         const color = new THREE.Color().setHSL(0.02 + Math.random() * 0.25, 0.6, 0.5);
         const coral = new MyCoral({ size: size, complexity: complexity, color: color.getHex(), texture: this.coralTexture });
         coral.position.set(cx, cy, cz);
-        this.coralsGroup.add(coral);
+    coral.castShadow = true;
+    coral.receiveShadow = true;
+    this.coralsGroup.add(coral);
         this.coralPool.push(coral);
         // update obstacle list so new coral is considered for collisions
         this.buildObstacleList();

@@ -43,9 +43,6 @@ class MyGuiInterface  {
             this.contents.updateWireframe(value) 
         }).name("Wireframe On/Off");
         generalFolder.add(this.app, 'timePaused').name('Pause Time');
-        generalFolder.add(this.contents.axis, 'visible').name('Axis Visible').onChange((v) => {
-            this.contents.toggleAxisVisible(v);
-        });
         generalFolder.open();
 
         // Plane folder
@@ -86,88 +83,78 @@ class MyGuiInterface  {
         cameraFolder.open();
 
         // Spot Light folder
-        const spotLightFolder = this.datgui.addFolder('Spot Light');
+        const sunLightFolder = this.datgui.addFolder('Spot Light');
         this.spotGui = {
             color: '#ffffff',
-            intensity: this.contents.spotLight.intensity,
-            distance: this.contents.spotLight.distance,
-            angleDeg: THREE.MathUtils.radToDeg(this.contents.spotLight.angle),
-            penumbraPct: this.contents.spotLight.penumbra * 100,
-            decay: this.contents.spotLight.decay,
-            visible: this.contents.spotLight.visible
+            intensity: this.contents.sunLight.intensity,
+            distance: this.contents.sunLight.distance,
+            angleDeg: THREE.MathUtils.radToDeg(this.contents.sunLight.angle),
+            penumbraPct: this.contents.sunLight.penumbra * 100,
+            decay: this.contents.sunLight.decay,
+            visible: this.contents.sunLight.visible
         };
 
-        spotLightFolder.addColor(this.spotGui, 'color')
+        sunLightFolder.addColor(this.spotGui, 'color')
             .name('color')
             .onChange((v) => { 
-                this.contents.spotLight.color.set(v); 
+                this.contents.sunLight.color.set(v); 
             });
-        spotLightFolder.add(this.spotGui, 'intensity', 0, 50)
+        sunLightFolder.add(this.spotGui, 'intensity', 0, 50)
             .name('intensity')
             .onChange((v) => { 
-                this.contents.spotLight.intensity = v; 
+                this.contents.sunLight.intensity = v; 
             });
-        spotLightFolder.add(this.spotGui, 'distance', 0, 50)
-            .name('distance')
-            .onChange((v) => { 
-                this.contents.spotLight.distance = v; 
-            });
-        spotLightFolder.add(this.spotGui, 'angleDeg', 0, 90)
+        sunLightFolder.add(this.spotGui, 'angleDeg', 0, 90)
             .name('angle (deg)')
             .onChange((v) => { 
-                this.contents.spotLight.angle = THREE.MathUtils.degToRad(v); 
-                this.contents.spotLightHelper.update(); 
+                this.contents.sunLight.angle = THREE.MathUtils.degToRad(v); 
+                this.contents.sunLightHelper.update(); 
             });
-        spotLightFolder.add(this.spotGui, 'penumbraPct', 0, 100)
+        sunLightFolder.add(this.spotGui, 'penumbraPct', 0, 100)
             .name('penumbra (%)')
             .onChange((v) => { 
-                this.contents.spotLight.penumbra = v/100; 
-                this.contents.spotLightHelper.update(); 
+                this.contents.sunLight.penumbra = v/100; 
+                this.contents.sunLightHelper.update(); 
             });
-        spotLightFolder.add(this.spotGui, 'decay', 0, 5)
-            .name('decay')
-            .onChange((v) => { 
-                this.contents.spotLight.decay = v; 
-            });
-        spotLightFolder.add(this.spotGui, 'visible')
+        sunLightFolder.add(this.spotGui, 'visible')
             .name('visible')
             .onChange((v) => { 
-                this.contents.spotLight.visible = v; 
-                this.contents.spotLightHelper.visible = v; 
+                this.contents.sunLight.visible = v; 
+                this.contents.sunLightHelper.visible = v; 
             });
 
         // Spot light position and target controls
-        spotLightFolder.add(this.contents.spotLight.position, 'x', -20, 20)
+        sunLightFolder.add(this.contents.sunLight.position, 'x', -20, 20)
             .name('x coord')
             .onChange(() => { 
-                this.contents.spotLightHelper.update(); 
+                this.contents.sunLightHelper.update(); 
             });
-        spotLightFolder.add(this.contents.spotLight.position, 'y', -20, 20)
+        sunLightFolder.add(this.contents.sunLight.position, 'y', -20, 20)
             .name('y coord')
             .onChange(() => { 
-                this.contents.spotLightHelper.update(); 
+                this.contents.sunLightHelper.update(); 
             });
-        spotLightFolder.add(this.contents.spotLight.position, 'z', -20, 20)
+        sunLightFolder.add(this.contents.sunLight.position, 'z', -20, 20)
             .name('z coord')
             .onChange(() => { 
-                this.contents.spotLightHelper.update(); 
+                this.contents.sunLightHelper.update(); 
             });
-        spotLightFolder.add(this.contents.spotLight.target.position, 'x', -20, 20)
+        sunLightFolder.add(this.contents.sunLight.target.position, 'x', -20, 20)
             .name('target x')
             .onChange(() => { 
-                this.contents.spotLightHelper.update(); 
+                this.contents.sunLightHelper.update(); 
             });
-        spotLightFolder.add(this.contents.spotLight.target.position, 'y', -20, 20)
+        sunLightFolder.add(this.contents.sunLight.target.position, 'y', -20, 20)
             .name('target y')
             .onChange(() => { 
-                this.contents.spotLightHelper.update(); 
+                this.contents.sunLightHelper.update(); 
             });
-        spotLightFolder.add(this.contents.spotLight.target.position, 'z', -20, 20)
+        sunLightFolder.add(this.contents.sunLight.target.position, 'z', -20, 20)
             .name('target z')
             .onChange(() => { 
-                this.contents.spotLightHelper.update(); 
+                this.contents.sunLightHelper.update(); 
             });
-        spotLightFolder.close();
+        sunLightFolder.open();
 
         // Flock folder - controls for boids
         const flockFolder = this.datgui.addFolder('Flock');
@@ -231,7 +218,7 @@ class MyGuiInterface  {
         flockFolder.add(flockGui, 'wAlignment', 0.0, 5.0, 0.05).name('weight alignment').onChange((v) => { if (this.contents.flock) this.contents.flock.wAlignment = v; });
         flockFolder.add(flockGui, 'wCohesion', 0.0, 5.0, 0.05).name('weight cohesion').onChange((v) => { if (this.contents.flock) this.contents.flock.wCohesion = v; });
         flockFolder.add(flockGui, 'recreate').name('Recreate Flock');
-        flockFolder.open();
+        flockFolder.close();
 
         const bvHFolder = this.datgui.addFolder('BVH Acceleration');
         bvHFolder.add(this.contents, 'enableBVH').name('Enable BVH Acceleration').onChange((value) => {
@@ -258,9 +245,7 @@ class MyGuiInterface  {
             this.contents.toggleAllBVHHelpers(v);
         });
 
-        bvHFolder.open();
-
-
+        bvHFolder.close();
     }
 }
 
