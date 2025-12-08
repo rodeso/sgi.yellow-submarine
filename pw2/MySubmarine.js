@@ -100,6 +100,43 @@ class MySubmarine extends THREE.Object3D {
         this.window.position.set(this.bodyLength - 0.6, 0, 0);
         this.add(this.window);
 
+        // Create submarine spotlight (headlight)
+        this.headlight = new THREE.SpotLight(0xd2d22d, 100);
+        this.headlight.angle = Math.PI / 6; // 30 degree cone
+        this.headlight.penumbra = 0.7;
+        this.headlight.decay = 2;
+        this.headlight.distance = 15;
+        this.headlight.castShadow = true;
+        
+        // Configure shadow properties
+        this.headlight.shadow.mapSize.width = 1024;
+        this.headlight.shadow.mapSize.height = 1024;
+        this.headlight.shadow.camera.near = 0.5;
+        this.headlight.shadow.camera.far = 20;
+        this.headlight.shadow.camera.fov = 45;
+        
+        // Position at the front/top of submarine
+        this.headlight.position.set(this.bodyLength - 0.75, -0.35, 0);
+        
+        // Target position (forward and downward)
+        this.headlight.target.position.set(this.bodyLength + 5, -2, 0);
+        
+        // Add both light and target to submarine
+        this.add(this.headlight);
+        this.add(this.headlight.target);
+
+        // Optional: Create a small mesh to represent the headlight housing
+        const headlightHousingGeometry = new THREE.CylinderGeometry(0.08, 0.1, 0.15, 16);
+        const headlightHousingMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0x333333,
+            emissive: 0xffffaa,
+            emissiveIntensity: 0.3
+        });
+        this.headlightHousing = new THREE.Mesh(headlightHousingGeometry, headlightHousingMaterial);
+        this.headlightHousing.rotation.z = (Math.PI * 2) / 6;
+        this.headlightHousing.position.set(this.bodyLength-0.65, -0.35, 0);
+        this.add(this.headlightHousing);
+
         // Side windows
         const sideWindowGeometry = new THREE.SphereGeometry(0.15, 16, 16);
         const sideWindowMaterial = new THREE.MeshPhongMaterial({ 

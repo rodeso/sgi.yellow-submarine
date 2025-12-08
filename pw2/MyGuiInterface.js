@@ -58,7 +58,7 @@ class MyGuiInterface  {
             .onChange((value) => { 
                 this.contents.updatePlaneShininess(value) 
             });
-        planeFolder.open();
+        planeFolder.close();
 
         // Camera folder
         const cameraFolder = this.datgui.addFolder('Camera');
@@ -80,20 +80,20 @@ class MyGuiInterface  {
             cameraFolder.add(this.app.activeCamera.position, 'x', 0, 10)
                 .name("x coord");
         }
-        cameraFolder.open();
+        cameraFolder.close();
 
         // Spot Light folder
         const sunLightFolder = this.datgui.addFolder('Spot Light');
         this.spotGui = {
-            color: '#ffffff',
-            intensity: this.contents.sunLight.intensity,
-            distance: this.contents.sunLight.distance,
-            angleDeg: THREE.MathUtils.radToDeg(this.contents.sunLight.angle),
-            penumbraPct: this.contents.sunLight.penumbra * 100,
-            decay: this.contents.sunLight.decay,
-            visible: this.contents.sunLight.visible
+            visible: this.contents.sunLight.visible,
+            color: '0x2d4b96',
+            intensity: this.contents.sunLight.intensity
         };
-
+        sunLightFolder.add(this.spotGui, 'visible')
+            .name('visible')
+            .onChange((v) => { 
+                this.contents.sunLight.visible = v; 
+            });
         sunLightFolder.addColor(this.spotGui, 'color')
             .name('color')
             .onChange((v) => { 
@@ -104,22 +104,6 @@ class MyGuiInterface  {
             .onChange((v) => { 
                 this.contents.sunLight.intensity = v; 
             });
-        sunLightFolder.add(this.spotGui, 'angleDeg', 0, 90)
-            .name('angle (deg)')
-            .onChange((v) => { 
-                this.contents.sunLight.angle = THREE.MathUtils.degToRad(v); 
-            });
-        sunLightFolder.add(this.spotGui, 'penumbraPct', 0, 100)
-            .name('penumbra (%)')
-            .onChange((v) => { 
-                this.contents.sunLight.penumbra = v/100; 
-            });
-        sunLightFolder.add(this.spotGui, 'visible')
-            .name('visible')
-            .onChange((v) => { 
-                this.contents.sunLight.visible = v; 
-            });
-
         // Spot light position and target controls
         sunLightFolder.add(this.contents.sunLight.position, 'x', -20, 20) .name('x coord');
         sunLightFolder.add(this.contents.sunLight.position, 'y', -20, 20).name('y coord');
@@ -127,8 +111,39 @@ class MyGuiInterface  {
         sunLightFolder.add(this.contents.sunLight.target.position, 'x', -20, 20).name('target x');
         sunLightFolder.add(this.contents.sunLight.target.position, 'y', -20, 20).name('target y');
         sunLightFolder.add(this.contents.sunLight.target.position, 'z', -20, 20).name('target z');
-        sunLightFolder.open();
+        sunLightFolder.close();
+        
 
+        const frontLightFolder = this.datgui.addFolder('Spot Light');
+        this.spotGui = {
+            visible: this.contents.submarine.headlight.visible,
+            color: '0xd2d22d',
+            intensity: this.contents.submarine.headlight.intensity,
+            decay: this.contents.submarine.headlight.decay
+        };
+        frontLightFolder.add(this.spotGui, 'visible')
+            .name('visible')
+            .onChange((v) => { 
+                this.contents.submarine.headlight.visible = v; 
+            });
+        frontLightFolder.addColor(this.spotGui, 'color')
+            .name('color')
+            .onChange((v) => { 
+                this.contents.submarine.headlight.color.set(v); 
+            });
+        frontLightFolder.add(this.spotGui, 'intensity', 0, 500)
+            .name('intensity')
+            .onChange((v) => { 
+                this.contents.submarine.headlight.intensity = v; 
+            });
+        frontLightFolder.add(this.spotGui, 'decay', 0, 3)
+            .name('decay')
+            .onChange((v) => { 
+                this.contents.submarine.headlight.decay = v; 
+            });
+        frontLightFolder.open();
+
+        
         // Flock folder - controls for boids
         const flockFolder = this.datgui.addFolder('Flock');
         const flock = this.contents.flock;
