@@ -138,7 +138,7 @@ class MyContents  {
         this.app.scene.add(ambientLight);
 
         // strong directional "sun" light to create daytime feel with shadows
-        this.sunLight = new THREE.DirectionalLight(0x2d4b96, 1.4); // stronger than default
+        this.sunLight = new THREE.DirectionalLight(0x2d4b96, 15); // stronger than default
         this.sunLight.position.set(10, 20, 10);
         this.sunLight.target.position.set(0, 0, 0);
         this.sunLight.castShadow = true;
@@ -179,8 +179,13 @@ class MyContents  {
         // create and add a rock to the scene
         const rock = new MyRock({ size: 0.5, detail: 0, rockTexture: this.rockTexture });
         rock.position.set(1, 0.2, 1);
-        rock.castShadow = true;
-        rock.receiveShadow = true;
+        // Enable shadows on all rock meshes
+        rock.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+            }
+        });
         this.rocksGroup.add(rock);
 
         for (let i = 0; i < this.maxCorals; ++i) {
@@ -219,8 +224,13 @@ class MyContents  {
 
         // Create and add submarine
     this.submarine = new MySubmarine();
-    this.submarine.castShadow = true;
-    this.submarine.receiveShadow = true;
+    // Enable shadows on all submarine meshes
+    this.submarine.traverse((child) => {
+        if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+        }
+    });
     this.app.scene.add(this.submarine);
         // Apply animated canvas texture to submarine body if available
         try {
@@ -524,9 +534,14 @@ class MyContents  {
         const color = new THREE.Color().setHSL(0.02 + Math.random() * 0.25, 0.6, 0.5);
         const coral = new MyCoral({ size: size, complexity: complexity, color: color.getHex(), texture: this.coralTexture });
         coral.position.set(cx, cy, cz);
-    coral.castShadow = true;
-    coral.receiveShadow = true;
-    this.coralsGroup.add(coral);
+        // Enable shadows on all coral meshes (including LOD levels)
+        coral.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+            }
+        });
+        this.coralsGroup.add(coral);
         this.coralPool.push(coral);
         // update obstacle list so new coral is considered for collisions
         this.buildObstacleList();

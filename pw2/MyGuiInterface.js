@@ -108,52 +108,25 @@ class MyGuiInterface  {
             .name('angle (deg)')
             .onChange((v) => { 
                 this.contents.sunLight.angle = THREE.MathUtils.degToRad(v); 
-                this.contents.sunLightHelper.update(); 
             });
         sunLightFolder.add(this.spotGui, 'penumbraPct', 0, 100)
             .name('penumbra (%)')
             .onChange((v) => { 
                 this.contents.sunLight.penumbra = v/100; 
-                this.contents.sunLightHelper.update(); 
             });
         sunLightFolder.add(this.spotGui, 'visible')
             .name('visible')
             .onChange((v) => { 
                 this.contents.sunLight.visible = v; 
-                this.contents.sunLightHelper.visible = v; 
             });
 
         // Spot light position and target controls
-        sunLightFolder.add(this.contents.sunLight.position, 'x', -20, 20)
-            .name('x coord')
-            .onChange(() => { 
-                this.contents.sunLightHelper.update(); 
-            });
-        sunLightFolder.add(this.contents.sunLight.position, 'y', -20, 20)
-            .name('y coord')
-            .onChange(() => { 
-                this.contents.sunLightHelper.update(); 
-            });
-        sunLightFolder.add(this.contents.sunLight.position, 'z', -20, 20)
-            .name('z coord')
-            .onChange(() => { 
-                this.contents.sunLightHelper.update(); 
-            });
-        sunLightFolder.add(this.contents.sunLight.target.position, 'x', -20, 20)
-            .name('target x')
-            .onChange(() => { 
-                this.contents.sunLightHelper.update(); 
-            });
-        sunLightFolder.add(this.contents.sunLight.target.position, 'y', -20, 20)
-            .name('target y')
-            .onChange(() => { 
-                this.contents.sunLightHelper.update(); 
-            });
-        sunLightFolder.add(this.contents.sunLight.target.position, 'z', -20, 20)
-            .name('target z')
-            .onChange(() => { 
-                this.contents.sunLightHelper.update(); 
-            });
+        sunLightFolder.add(this.contents.sunLight.position, 'x', -20, 20) .name('x coord');
+        sunLightFolder.add(this.contents.sunLight.position, 'y', -20, 20).name('y coord');
+        sunLightFolder.add(this.contents.sunLight.position, 'z', -20, 20).name('z coord');
+        sunLightFolder.add(this.contents.sunLight.target.position, 'x', -20, 20).name('target x');
+        sunLightFolder.add(this.contents.sunLight.target.position, 'y', -20, 20).name('target y');
+        sunLightFolder.add(this.contents.sunLight.target.position, 'z', -20, 20).name('target z');
         sunLightFolder.open();
 
         // Flock folder - controls for boids
