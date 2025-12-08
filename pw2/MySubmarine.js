@@ -74,6 +74,28 @@ class MySubmarine extends THREE.Object3D {
         periscopeGlass.position.set(0.4, this.bodyRadius + 0.2, 0);
         periscopeGroup.add(periscopeGlass);
         
+        // Create warning light on top of periscope
+        const warningLightGeometry = new THREE.SphereGeometry(0.03, 16, 16);
+        this.warningLightMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0xff0000,
+            emissive: 0xff0000,
+            emissiveIntensity: 1.0,
+            metalness: 0.2,
+            roughness: 0.3
+        });
+        this.warningLight = new THREE.Mesh(warningLightGeometry, this.warningLightMaterial);
+        this.warningLight.position.set(0, this.bodyRadius + 0.23, 0);
+        periscopeGroup.add(this.warningLight);
+        
+        // Add a point light for the warning light glow effect
+        this.warningLight = new THREE.PointLight(0xff0000, 2, 3);
+        this.warningLight.position.set(0, this.bodyRadius + 0.23, 0);
+        periscopeGroup.add(this.warningLight);
+        
+        // Pulsation parameters for warning light
+        this.warningLightTime = 0;
+        this.warningLightSpeed = 1.0; // cycles per second
+        
         periscopeGroup.position.set(0, this.bodyRadius, 0);
         // Store periscope group for rotation and position control
         this.periscopeGroup = periscopeGroup;
@@ -232,6 +254,26 @@ class MySubmarine extends THREE.Object3D {
         }
         if (Math.abs(this.verticalSpeed) > 0) {
             this.verticalSpeed *= (1 - this.deceleration);
+        }
+
+        // Animate warning light pulsation only if visible
+        if (this.warningLight && this.warningLight.visible) {
+            this.warningLightTime += delta;
+            const pulse = (Math.sin(this.warningLightTime * this.warningLightSpeed * Math.PI * 2) + 1) / 2;
+            const minIntensity = 0.2;
+            const maxIntensity = 1.0;
+            const intensity = minIntensity + pulse * (maxIntensity - minIntensity);
+            if (this.warningLightMaterial) {
+                this.warningLightMaterial.emissiveIntensity = intensity;
+            }
+            this.warningLight.intensity = intensity * 3;
+        } else {
+            if (this.warningLightMaterial) {
+                this.warningLightMaterial.emissiveIntensity = 0;
+            }
+            if (this.warningLight) {
+                this.warningLight.intensity = 0;
+            }
         }
 
         // Animate fins: rotate opposite to yaw changes to simulate control surface response

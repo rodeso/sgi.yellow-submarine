@@ -114,7 +114,7 @@ class MyGuiInterface  {
         sunLightFolder.close();
         
 
-        const frontLightFolder = this.datgui.addFolder('Spot Light');
+        const frontLightFolder = this.datgui.addFolder('Front Light');
         this.spotGui = {
             visible: this.contents.submarine.headlight.visible,
             color: '0xd2d22d',
@@ -125,6 +125,7 @@ class MyGuiInterface  {
             .name('visible')
             .onChange((v) => { 
                 this.contents.submarine.headlight.visible = v; 
+                this.contents.submarine.headlightHousing.material.emissiveIntensity = v ? 0.3 : 0;
             });
         frontLightFolder.addColor(this.spotGui, 'color')
             .name('color')
@@ -141,8 +142,46 @@ class MyGuiInterface  {
             .onChange((v) => { 
                 this.contents.submarine.headlight.decay = v; 
             });
-        frontLightFolder.open();
-
+        frontLightFolder.close();
+        
+        const warningLightFolder = this.datgui.addFolder('Warning Light');
+        this.spotGui = {
+            visible: this.contents.submarine.warningLight.visible,
+            color: 'ff0000',
+            intensity: this.contents.submarine.warningLight.intensity,
+            decay: this.contents.submarine.warningLight.decay,
+            frequency: this.contents.submarine.warningLightSpeed
+        };
+        warningLightFolder.add(this.spotGui, 'visible')
+            .name('visible')
+            .onChange((v) => { 
+                this.contents.submarine.warningLight.visible = v;
+                this.contents.submarine.warningLightMaterial.emissiveIntensity = v ? 0.3 : 0;
+            });
+        warningLightFolder.addColor(this.spotGui, 'color')
+            .name('color')
+            .onChange((v) => { 
+                this.contents.submarine.warningLight.color.set(v); 
+                this.contents.submarine.warningLightMaterial.color.set(v);
+                this.contents.submarine.warningLightMaterial.emissive.set(v);
+            });
+        warningLightFolder.add(this.spotGui, 'intensity', 0, 500)
+            .name('intensity')
+            .onChange((v) => { 
+                this.contents.submarine.warningLight.intensity = v; 
+            });
+        warningLightFolder.add(this.spotGui, 'decay', 0, 3)
+            .name('decay')
+            .onChange((v) => { 
+                this.contents.submarine.warningLight.decay = v; 
+            });
+        warningLightFolder.add(this.spotGui, 'frequency', 0.1, 10)
+            .name('frequency')
+            .onChange((v) => { 
+                this.contents.submarine.warningLightSpeed = v; 
+            });
+        
+        warningLightFolder.open();
         
         // Flock folder - controls for boids
         const flockFolder = this.datgui.addFolder('Flock');
