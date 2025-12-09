@@ -78,6 +78,9 @@ class MyContents  {
         this.starfishPool = [];
         this.maxStarfish = 20; // pool cap (we'll spawn 5 initially)
 
+        this.rockPool = [];
+        this.maxRocks = 50;  // current rock count
+
         // bubble holder
         this.bubble = null
 
@@ -233,10 +236,10 @@ class MyContents  {
         this.app.scene.add(this.fishGroup);
         this.app.scene.add(this.bubblesGroup);
 
-        // create and add a rock to the scene
-        const rock = new MyRock({ size: 0.5, detail: 0, rockTexture: this.rockTexture });
-        rock.position.set(1, 0.2, 1);
-        this.rocksGroup.add(rock);
+        // spawn many small rocks scattered around the scene
+        for (let i = 0; i < this.maxRocks; ++i) {
+            this.spawnRandomRock();
+        }
 
         for (let i = 0; i < this.maxCorals; ++i) {
             this.spawnRandomCoral();
@@ -320,6 +323,13 @@ class MyContents  {
                     if (this.sandTexture) { this.sandTexture.anisotropy = maxAniso; this.sandTexture.minFilter = THREE.LinearMipMapLinearFilter; this.sandTexture.generateMipmaps = true; }
                     if (this.sandNormal) { this.sandNormal.anisotropy = maxAniso; this.sandNormal.minFilter = THREE.LinearMipMapLinearFilter; this.sandNormal.generateMipmaps = true; }
                     if (this.videoTexture) { this.videoTexture.anisotropy = Math.min(4, maxAniso); this.videoTexture.generateMipmaps = true; }
+                    // Apply anisotropy to rock textures in the scene
+                    this.rocksGroup.traverse((obj) => {
+                        if (obj.isMesh && obj.material) {
+                            if (obj.material.map) { obj.material.map.anisotropy = maxAniso; }
+                            if (obj.material.bumpMap) { obj.material.bumpMap.anisotropy = maxAniso; }
+                        }
+                    });
                 } catch (e) {}
 
             console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
@@ -608,6 +618,55 @@ class MyContents  {
                 sph.scale.setScalar(o.radius || 1);
             }
         }
+    }
+
+    spawnRandomRock() {
+        // choose random x,z inside floor area
+        const area = 8;
+        const x = (Math.random() * 2 - 1) * area;
+        const z = (Math.random() * 2 - 1) * area;
+        const y = 0.05; // sit on plane
+        
+        // tiny rocks, varying sizes
+        const size = 0.03 + Math.random() * 0.08;
+        const rock = new MyRock({ size: size, detail: 1 });
+        rock.position.set(x, y, z);
+        // random rotation
+        rock.rotation.x = Math.random() * Math.PI;
+        rock.rotation.y = Math.random() * Math.PI;
+        rock.rotation.z = Math.random() * Math.PI;
+        
+        // Apply Perlin noise shader for organic color variation
+        try {
+            if (typeof rock.applyNoiseShader === 'function') {
+                rock.applyNoiseShader();
+            }
+        } catch (e) {}
+        
+        this.rockPool.push(rock);
+        this.rocksGroup.add(rock);
+    }
+
+    updateRockCount(newCount) {
+        const currentCount = this.rockPool.length;
+        
+        if (newCount > currentCount) {
+            // Spawn more rocks
+            for (let i = 0; i < newCount - currentCount; ++i) {
+                this.spawnRandomRock();
+            }
+        } else if (newCount < currentCount) {
+            // Remove rocks
+            const toRemove = currentCount - newCount;
+            for (let i = 0; i < toRemove; ++i) {
+                if (this.rockPool.length > 0) {
+                    const rock = this.rockPool.pop();
+                    if (rock.parent) rock.parent.remove(rock);
+                }
+            }
+        }
+        
+        this.maxRocks = newCount;
     }
 
     spawnRandomCoral() {

@@ -280,7 +280,28 @@ class MyGuiInterface  {
 
         bvHFolder.open();
 
-        
+        // Rocks folder
+        const rocksFolder = this.datgui.addFolder('Rocks');
+        const rocksGui = {
+            scale: 1.0,
+            count: 50,
+            updateScale: () => {
+                // Scale all rocks in the scene
+                this.contents.rocksGroup.traverse((obj) => {
+                    if (obj !== this.contents.rocksGroup && obj.parent === this.contents.rocksGroup) {
+                        // Only scale direct children (individual rocks)
+                        obj.scale.setScalar(rocksGui.scale);
+                    }
+                });
+            },
+            updateCount: () => {
+                this.contents.updateRockCount(rocksGui.count);
+            }
+        };
+
+        rocksFolder.add(rocksGui, 'scale', 0.1, 3.0, 0.1).name('Rock Size').onChange(rocksGui.updateScale);
+        rocksFolder.add(rocksGui, 'count', 0, 200, 1).name('Rock Count').onChange(rocksGui.updateCount);
+        rocksFolder.open();
 
     }
 }
