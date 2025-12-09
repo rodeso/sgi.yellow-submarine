@@ -133,6 +133,17 @@ class MySubmarine extends THREE.Object3D {
         rightWindow3.position.set(-this.bodyLength/4, 0, -this.bodyRadius+0.1);
         this.add(rightWindow3);
 
+        // keep a handle to all windows for easy texture assignment
+        this.windows = [
+            this.window,
+            leftWindow1, leftWindow2, leftWindow3,
+            rightWindow1, rightWindow2, rightWindow3
+        ];
+
+        // internal video screens placed behind windows
+        this.videoScreens = [];
+        this._createVideoScreens();
+
         // Add fins
         const finVertices = new Float32Array([
             0.0, -0.6, -0.8,   // bottom point
@@ -261,6 +272,42 @@ class MySubmarine extends THREE.Object3D {
         // Apply periscope rotations and position
         this.periscopeGroup.rotation.y = this.periscopeRotationY;
         this.periscopeGroup.position.y = this.bodyRadius + this.periscopeYOffset;
+    }
+
+    // expose window meshes so caller can apply video textures
+    getWindowMeshes() {
+        return Array.isArray(this.windows) ? this.windows : [];
+    }
+
+    // create ring of video screens just inside the hull, aligned with windows
+    _createVideoScreens() {
+        const screenGeom = new THREE.PlaneGeometry(0.3, 0.2);
+        const radius = this.bodyRadius - 0.08; // slightly inside the hull
+        const angles = [0, Math.PI / 3, -Math.PI / 3, Math.PI, 2 * Math.PI / 3, -2 * Math.PI / 3];
+        angles.forEach((a) => {
+            const x = Math.cos(a) * radius;
+            const z = Math.sin(a) * radius;
+            const mat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.DoubleSide });
+            const screen = new THREE.Mesh(screenGeom, mat);
+            screen.position.set(x, 0, z);
+            screen.lookAt(new THREE.Vector3(x, 0, z).multiplyScalar(2));
+            this.add(screen);
+            this.videoScreens.push(screen);
+        });
+    }
+
+    // assign a shared video texture to all internal screens
+    setVideoTexture(tex) {
+        if (!tex || !Array.isArray(this.videoScreens)) return;
+        this.videoScreens.forEach((screen) => {
+            if (screen && screen.material) {
+                screen.material.map = tex;
+                screen.material.color.set(0xffffff);
+                screen.material.transparent = true;
+                screen.material.opacity = 1.0;
+                screen.material.needsUpdate = true;
+            }
+        });
     }
 }
 

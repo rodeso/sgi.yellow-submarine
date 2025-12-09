@@ -121,6 +121,21 @@ class MyContents  {
         this.sandDisplacement.wrapT = THREE.RepeatWrapping;
         this.sandDisplacement.repeat.set(6, 6);
 
+        // video texture holder (user-provided URLs only)
+        this.videoElement = document.createElement('video');
+        this.videoElement.crossOrigin = 'anonymous';
+        this.videoElement.loop = true;
+        this.videoElement.muted = true;
+        this.videoElement.playsInline = true;
+        this.videoElement.autoplay = true;
+        this.videoTexture = new THREE.VideoTexture(this.videoElement);
+        this.videoTexture.wrapS = THREE.RepeatWrapping;
+        this.videoTexture.wrapT = THREE.RepeatWrapping;
+        this.videoTexture.repeat.set(1, 1);
+        this.videoTexture.minFilter = THREE.LinearMipMapLinearFilter;
+        this.videoTexture.generateMipmaps = true;
+        this.videoSources = [];
+
         // create animated caustics texture
         this._causticCanvas = document.createElement('canvas');
         this._causticCanvas.width = 256;
@@ -281,13 +296,8 @@ class MyContents  {
         // Create and add submarine
         this.submarine = new MySubmarine();
         this.app.scene.add(this.submarine);
-        // Apply animated canvas texture to submarine body if available
-        try {
-            if (this.videoTexture && this.submarine && this.submarine.body && this.submarine.body.material) {
-                this.submarine.body.material.map = this.videoTexture;
-                this.submarine.body.material.needsUpdate = true;
-            }
-        } catch (e) {}
+        // apply video to internal screens (if any URLs were provided)
+        this.setVideoSources(this.videoSources);
  
         // register submarine as a danger target so flock will avoid it
         if (this.flock) this.flock.addAvoidTarget(this.submarine, 4.0, 4.0);
@@ -620,6 +630,32 @@ class MyContents  {
         }
     }
 
+    // Set user-provided video URLs and push to submarine screens
+    setVideoSources(urls = []) {
+        this.videoSources = Array.isArray(urls) ? urls.filter(Boolean) : [];
+        if (!this.videoElement) return;
+        if (this.videoSources.length > 0) {
+            this.videoElement.src = this.videoSources[0];
+            this.videoElement.load();
+            this.videoElement.play().catch(() => {});
+        } else {
+            this.videoElement.pause();
+            this.videoElement.src = '';
+        }
+        this._applyVideoToSubmarineScreens();
+    }
+
+    // Return current video URLs
+    getVideoSources() {
+        return Array.isArray(this.videoSources) ? [...this.videoSources] : [];
+    }
+
+    // Apply the shared video texture to internal submarine screens (behind windows)
+    _applyVideoToSubmarineScreens() {
+        if (!this.submarine || !this.videoTexture || typeof this.submarine.setVideoTexture !== 'function') return;
+        this.submarine.setVideoTexture(this.videoTexture);
+    }
+
     spawnRandomRock() {
         // choose random x,z inside floor area
         const area = 8;
@@ -767,32 +803,6 @@ class MyContents  {
         // compute delta once per frame for animated objects
         // when app.timePaused is true we pass delta = 0 so animations (bubbles, spawns, etc.) freeze
         const delta = (this.app && this.app.timePaused) ? 0 : this._clock.getDelta();
-
-        // update animated canvas (video-like) texture
-        try {
-            if (this._videoCtx && this.videoTexture) {
-                const t = ((typeof performance !== 'undefined') ? performance.now() : Date.now()) * 0.001;
-                const w = this._videoCanvas.width;
-                const h = this._videoCanvas.height;
-                const ctx = this._videoCtx;
-                // clear
-                ctx.fillStyle = '#0b2b3a';
-                ctx.fillRect(0, 0, w, h);
-                // moving gradient bands
-                for (let i = 0; i < 6; i++) {
-                    const x = (Math.sin(t * (0.5 + i * 0.25) + i) * 0.5 + 0.5) * w;
-                    ctx.fillStyle = `rgba(${50 + i*20},${80 + i*10},${120 + i*8},0.2)`;
-                    ctx.fillRect((x % w) - w, 0, w * 0.6, h);
-                }
-                // add subtle moving circles
-                for (let i = 0; i < 8; i++) {
-                    const cx = (Math.sin(t * (0.8 + i * 0.12) + i * 1.3) * 0.5 + 0.5) * w;
-                    const cy = (Math.cos(t * (0.6 + i * 0.08) + i * 0.7) * 0.5 + 0.5) * h;
-                    ctx.beginPath(); ctx.arc(cx, cy, 20 + (i % 3) * 8, 0, Math.PI * 2); ctx.fillStyle = `rgba(200,220,255,${0.03 + (i%3)*0.02})`; ctx.fill();
-                }
-                this.videoTexture.needsUpdate = true;
-            }
-        } catch (e) {}
 
         // update animated caustics texture for seafloor
         try {
