@@ -7,6 +7,7 @@ import { MyCoral } from './MyCoral.js';
 import { MySubmarine } from './MySubmarine.js';
 import { MyFlock } from './MyFlock.js';
 import { MyStarfish } from './MyStarfish.js';
+import { MyTv } from './MyTv.js';
 
 /**
  *  This class contains the contents of our application
@@ -121,20 +122,24 @@ class MyContents  {
         this.sandDisplacement.wrapT = THREE.RepeatWrapping;
         this.sandDisplacement.repeat.set(6, 6);
 
-        // video texture holder (user-provided URLs only)
-        this.videoElement = document.createElement('video');
-        this.videoElement.crossOrigin = 'anonymous';
-        this.videoElement.loop = true;
-        this.videoElement.muted = true;
-        this.videoElement.playsInline = true;
-        this.videoElement.autoplay = true;
-        this.videoTexture = new THREE.VideoTexture(this.videoElement);
-        this.videoTexture.wrapS = THREE.RepeatWrapping;
-        this.videoTexture.wrapT = THREE.RepeatWrapping;
-        this.videoTexture.repeat.set(1, 1);
-        this.videoTexture.minFilter = THREE.LinearMipMapLinearFilter;
-        this.videoTexture.generateMipmaps = true;
-        this.videoSources = [];
+        // Video texture for TV only (sea.mp4)
+        this.tvVideoElement = document.createElement('video');
+        this.tvVideoElement.src = 'textures/sea.mp4';
+        this.tvVideoElement.crossOrigin = 'anonymous';
+        this.tvVideoElement.loop = true;
+        this.tvVideoElement.muted = true;
+        this.tvVideoElement.playsInline = true;
+        this.tvVideoElement.autoplay = true;
+        this.tvVideoTexture = new THREE.VideoTexture(this.tvVideoElement);
+        this.tvVideoTexture.minFilter = THREE.LinearFilter;
+        this.tvVideoTexture.magFilter = THREE.LinearFilter;
+        this.tvVideoTexture.format = THREE.RGBFormat;
+        this.tvVideoTexture.generateMipmaps = false;
+
+        // Start video playback
+        this.tvVideoElement.play().catch(() => {
+            console.log('Video autoplay blocked; user interaction required.');
+        });
 
         // create animated caustics texture
         this._causticCanvas = document.createElement('canvas');
@@ -296,8 +301,32 @@ class MyContents  {
         // Create and add submarine
         this.submarine = new MySubmarine();
         this.app.scene.add(this.submarine);
-        // apply video to internal screens (if any URLs were provided)
-        this.setVideoSources(this.videoSources);
+
+        // Create two retro diving-helmet TVs with video texture at random positions
+        this.tv = new MyTv({ scale: 1.0 });
+        const randomX1 = (Math.random() * 2 - 1) * 7;  // -7 to 7
+        const randomZ1 = (Math.random() * 2 - 1) * 7;  // -7 to 7
+        const randomRotation1 = Math.random() * Math.PI * 2;  // Random rotation
+        this.tv.position.set(randomX1, 0, randomZ1);
+        this.tv.rotation.y = randomRotation1;
+        this.app.scene.add(this.tv);
+        
+        // Second TV at random position
+        this.tv2 = new MyTv({ scale: 1.0 });
+        const randomX2 = (Math.random() * 2 - 1) * 7;  // -7 to 7
+        const randomZ2 = (Math.random() * 2 - 1) * 7;  // -7 to 7
+        const randomRotation2 = Math.random() * Math.PI * 2;  // Random rotation
+        this.tv2.position.set(randomX2, 0, randomZ2);
+        this.tv2.rotation.y = randomRotation2;
+        this.app.scene.add(this.tv2);
+        
+        // Apply sea.mp4 to both TV screens
+        if (this.tv && this.tvVideoTexture) {
+            this.tv.setVideoTexture(this.tvVideoTexture);
+        }
+        if (this.tv2 && this.tvVideoTexture) {
+            this.tv2.setVideoTexture(this.tvVideoTexture);
+        }
  
         // register submarine as a danger target so flock will avoid it
         if (this.flock) this.flock.addAvoidTarget(this.submarine, 4.0, 4.0);
@@ -332,7 +361,7 @@ class MyContents  {
                     if (this.scalesTexture) { this.scalesTexture.anisotropy = maxAniso; this.scalesTexture.minFilter = THREE.LinearMipMapLinearFilter; this.scalesTexture.generateMipmaps = true; }
                     if (this.sandTexture) { this.sandTexture.anisotropy = maxAniso; this.sandTexture.minFilter = THREE.LinearMipMapLinearFilter; this.sandTexture.generateMipmaps = true; }
                     if (this.sandNormal) { this.sandNormal.anisotropy = maxAniso; this.sandNormal.minFilter = THREE.LinearMipMapLinearFilter; this.sandNormal.generateMipmaps = true; }
-                    if (this.videoTexture) { this.videoTexture.anisotropy = Math.min(4, maxAniso); this.videoTexture.generateMipmaps = true; }
+                    if (this.tvVideoTexture) { this.tvVideoTexture.anisotropy = Math.min(4, maxAniso); }
                     // Apply anisotropy to rock textures in the scene
                     this.rocksGroup.traverse((obj) => {
                         if (obj.isMesh && obj.material) {
@@ -630,31 +659,7 @@ class MyContents  {
         }
     }
 
-    // Set user-provided video URLs and push to submarine screens
-    setVideoSources(urls = []) {
-        this.videoSources = Array.isArray(urls) ? urls.filter(Boolean) : [];
-        if (!this.videoElement) return;
-        if (this.videoSources.length > 0) {
-            this.videoElement.src = this.videoSources[0];
-            this.videoElement.load();
-            this.videoElement.play().catch(() => {});
-        } else {
-            this.videoElement.pause();
-            this.videoElement.src = '';
-        }
-        this._applyVideoToSubmarineScreens();
-    }
 
-    // Return current video URLs
-    getVideoSources() {
-        return Array.isArray(this.videoSources) ? [...this.videoSources] : [];
-    }
-
-    // Apply the shared video texture to internal submarine screens (behind windows)
-    _applyVideoToSubmarineScreens() {
-        if (!this.submarine || !this.videoTexture || typeof this.submarine.setVideoTexture !== 'function') return;
-        this.submarine.setVideoTexture(this.videoTexture);
-    }
 
     spawnRandomRock() {
         // choose random x,z inside floor area
@@ -871,6 +876,11 @@ class MyContents  {
             const c = this.coralPool[i];
             if (c) c.update(delta);
             
+        }
+
+        // Update TV (antenna wobble animation)
+        if (this.tv && typeof this.tv.update === 'function') {
+            this.tv.update(delta);
         }
 
         // Update submarine
