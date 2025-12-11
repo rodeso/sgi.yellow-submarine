@@ -72,11 +72,19 @@ class MyRock extends THREE.Object3D {
         const rockMesh = new THREE.Mesh(rockGeom, rockMat);
         this.add(rockMesh);
         this.rockMesh = rockMesh;  // store for later shader application
+        this.originalMaterial = rockMat;  // save original material
+        this.shaderMaterial = null;  // will be set when shader is applied
     }
 
     // Apply Perlin noise shader for organic color variation
     applyNoiseShader() {
         if (!this.rockMesh) return;
+        
+        // Save original material if not already saved
+        if (!this.originalMaterial) {
+            this.originalMaterial = this.rockMesh.material;
+        }
+        
         const rockMat = this.rockMesh.material;
 
         const noiseVert = `
@@ -146,7 +154,20 @@ class MyRock extends THREE.Object3D {
             side: THREE.DoubleSide
         });
 
+        this.shaderMaterial = shaderMat;  // save shader material
         this.rockMesh.material = shaderMat;
+    }
+
+    // Disable shader (restore original material for selection)
+    disableShader() {
+        if (!this.rockMesh || !this.originalMaterial) return;
+        this.rockMesh.material = this.originalMaterial;
+    }
+
+    // Re-enable shader
+    enableShader() {
+        if (!this.rockMesh || !this.shaderMaterial) return;
+        this.rockMesh.material = this.shaderMaterial;
     }
 
     // Generate procedural rock color texture

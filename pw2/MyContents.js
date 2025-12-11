@@ -340,44 +340,44 @@ class MyContents  {
         // Build initial obstacle list (corals, rocks, submarine)
         this.buildObstacleList();
 
-                // Build BVH for static geometries (submarine and corals) so picking is accelerated
-                try {
-                    if (this.submarine) {
-                        this.submarine.traverse(obj => {
-                            if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
-                                try { obj.geometry.boundsTree = new MeshBVH(obj.geometry, this.bvhOptions); } catch (e) { /* ignore */ }
-                            }
-                        });
+        // Build BVH for static geometries (submarine, corals and rocks) so picking is accelerated
+        try {
+            if (this.submarine) {
+                this.submarine.traverse(obj => {
+                    if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
+                        try { obj.geometry.boundsTree = new MeshBVH(obj.geometry, this.bvhOptions); } catch (e) { /* ignore */ }
                     }
-                    this.coralsGroup.traverse(obj => {
-                        if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
-                            try { obj.geometry.boundsTree = new MeshBVH(obj.geometry, this.bvhOptions); } catch (e) { /* ignore */ }
-                        }
-                    });
-                } catch (e) {
-                    // ignore BVH build failures
+                });
+            }
+            this.coralsGroup.traverse(obj => {
+                if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
+                    try { obj.geometry.boundsTree = new MeshBVH(obj.geometry, this.bvhOptions); } catch (e) { /* ignore */ }
                 }
-    
-                // Configure texture filtering / anisotropy now that renderer exists
-                try {
-                    const renderer = this.app && this.app.renderer;
-                    const maxAniso = renderer && renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 1;
-                    if (this.coralTexture) { this.coralTexture.anisotropy = maxAniso; this.coralTexture.minFilter = THREE.LinearMipMapLinearFilter; this.coralTexture.generateMipmaps = true; }
-                    if (this.scalesTexture) { this.scalesTexture.anisotropy = maxAniso; this.scalesTexture.minFilter = THREE.LinearMipMapLinearFilter; this.scalesTexture.generateMipmaps = true; }
-                    if (this.sandTexture) { this.sandTexture.anisotropy = maxAniso; this.sandTexture.minFilter = THREE.LinearMipMapLinearFilter; this.sandTexture.generateMipmaps = true; }
-                    if (this.sandNormal) { this.sandNormal.anisotropy = maxAniso; this.sandNormal.minFilter = THREE.LinearMipMapLinearFilter; this.sandNormal.generateMipmaps = true; }
-                    if (this.tvVideoTexture) { this.tvVideoTexture.anisotropy = Math.min(4, maxAniso); }
-                    // Apply anisotropy to rock textures in the scene
-                    this.rocksGroup.traverse((obj) => {
-                        if (obj.isMesh && obj.material) {
-                            if (obj.material.map) { obj.material.map.anisotropy = maxAniso; }
-                            if (obj.material.bumpMap) { obj.material.bumpMap.anisotropy = maxAniso; }
-                        }
-                    });
-                } catch (e) {}
+            });
+            this.rocksGroup.traverse(obj => {
+                if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
+                    try { obj.geometry.boundsTree = new MeshBVH(obj.geometry, this.bvhOptions); } catch (e) { /* ignore */ }
+                }   
+            });
+        } catch (e) { /* ignore */ }
 
-            console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
-
+        // Configure texture filtering / anisotropy now that renderer exists
+        try {
+            const renderer = this.app && this.app.renderer;
+            const maxAniso = renderer && renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 1;
+            if (this.coralTexture) { this.coralTexture.anisotropy = maxAniso; this.coralTexture.minFilter = THREE.LinearMipMapLinearFilter; this.coralTexture.generateMipmaps = true; }
+            if (this.scalesTexture) { this.scalesTexture.anisotropy = maxAniso; this.scalesTexture.minFilter = THREE.LinearMipMapLinearFilter; this.scalesTexture.generateMipmaps = true; }
+            if (this.sandTexture) { this.sandTexture.anisotropy = maxAniso; this.sandTexture.minFilter = THREE.LinearMipMapLinearFilter; this.sandTexture.generateMipmaps = true; }
+            if (this.sandNormal) { this.sandNormal.anisotropy = maxAniso; this.sandNormal.minFilter = THREE.LinearMipMapLinearFilter; this.sandNormal.generateMipmaps = true; }
+            if (this.tvVideoTexture) { this.tvVideoTexture.anisotropy = Math.min(4, maxAniso); }
+            // Apply anisotropy to rock textures in the scene
+            this.rocksGroup.traverse((obj) => {
+                if (obj.isMesh && obj.material) {
+                    if (obj.material.map) { obj.material.map.anisotropy = maxAniso; }
+                    if (obj.material.bumpMap) { obj.material.bumpMap.anisotropy = maxAniso; }
+                }
+            });
+        } catch (e) { /* ignore */ }
     }
 
     // Build list of obstacle simple bounding spheres from scene groups
@@ -656,19 +656,13 @@ class MyContents  {
             if (child.isMesh) {
                 child.castShadow = true;
                 child.receiveShadow = true;
-                // Build BVH for each rock mesh for better performance with collision/raycasting
-                if (child.geometry && !child.geometry.boundsTree) {
-                    try {
-                        child.geometry.boundsTree = new MeshBVH(child.geometry, this.bvhOptions);
-                    } catch (e) {
-                        // ignore BVH build failures
-                    }
-                }
             }
         });
         
         this.rockPool.push(rock);
         this.rocksGroup.add(rock);
+
+        this.buildObstacleList();
     }
 
     updateRockCount(newCount) {
@@ -1174,9 +1168,16 @@ class MyContents  {
         const intersects = this.raycaster.intersectObjects(this.app.scene.children, true);
         if (intersects && intersects.length > 0) {
             let picked = intersects[0].object;
-            while (picked && picked.parent && picked.parent !== this.flock.group && picked.parent !== this.fishGroup && picked.parent !== this.coralsGroup && picked.parent !== this.rocksGroup && picked.parent !== this.app.scene) {
+            
+            // climb up to find a meaningful top-level object that is direct child of flock.group, fishGroup, coralsGroup, rocksGroup or scene
+            const targetParents = [this.flock.group, this.fishGroup, this.coralsGroup, this.rocksGroup, this.app.scene];
+            
+            while (picked && picked.parent && !targetParents.includes(picked.parent)) {
                 picked = picked.parent;
             }
+            
+            console.log('Selected:', picked.constructor.name, 'Type:', picked.type);
+            
             if (!picked) picked = intersects[0].object;
             this._setSelected(picked);
         } else {
@@ -1188,6 +1189,12 @@ class MyContents  {
         if (this._selected === obj) return;
         this._clearSelection();
         if (!obj) return;
+        
+        // If selecting a rock, disable its shader to show standard material
+        if (obj.constructor.name === 'MyRock' && obj.disableShader) {
+            obj.disableShader();
+        }
+        
         // highlight meshes under obj
         obj.traverse((o) => {
             if (o.isMesh) {
@@ -1220,6 +1227,12 @@ class MyContents  {
                 delete o.userData._prevMaterial;
             }
         });
+        
+        // If deselecting a rock, re-enable its shader
+        if (this._selected.constructor.name === 'MyRock' && this._selected.enableShader) {
+            this._selected.enableShader();
+        }
+        
         this._selected = null;
     }
 
