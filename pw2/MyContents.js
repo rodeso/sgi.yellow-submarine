@@ -5,6 +5,8 @@ import { MyBubble } from './MyBubble.js';
 import { MyCoral } from './MyCoral.js';
 import { MySubmarine } from './MySubmarine.js';
 import { MyFlock } from './MyFlock.js';
+import { MyStarfish } from './MyStarfish.js';
+import { MyTv } from './MyTv.js';
 
 /**
  *  This class contains the contents of our application
@@ -30,6 +32,7 @@ class MyContents  {
         this.terrainGroup = new THREE.Group();
         this.rocksGroup = new THREE.Group();
         this.coralsGroup = new THREE.Group();
+        this.starfishGroup = new THREE.Group();
         this.fishGroup = new THREE.Group();
         this.bubblesGroup = new THREE.Group();
 
@@ -85,6 +88,12 @@ class MyContents  {
         this.coralPool = [];
         this.maxCorals = 20;
 
+        this.starfishPool = [];
+        this.maxStarfish = 20; // pool cap (we'll spawn 5 initially)
+
+        this.rockPool = [];
+        this.maxRocks = 50;  // current rock count
+
         // bubble holder
         this.bubble = null
 
@@ -111,18 +120,67 @@ class MyContents  {
         try { this.coralTexture = textureLoader.load('textures/coral.png'); } catch (e) { this.coralTexture = null; }
         try { this.scalesTexture = textureLoader.load('textures/scales.png'); } catch (e) { this.scalesTexture = null; }
 
+        // seafloor textures (sand) - procedurally generated
+        this.sandTexture = this._generateSandTexture(4096, 4096);
+        this.sandNormal = this._generateSandNormal(4096, 4096);
+        this.sandDisplacement = this._generateSandDisplacement(4096, 4096);
+        this.sandTexture.wrapS = THREE.RepeatWrapping;
+        this.sandTexture.wrapT = THREE.RepeatWrapping;
+        this.sandTexture.repeat.set(6, 6);
+        this.sandNormal.wrapS = THREE.RepeatWrapping;
+        this.sandNormal.wrapT = THREE.RepeatWrapping;
+        this.sandNormal.repeat.set(6, 6);
+        this.sandDisplacement.wrapS = THREE.RepeatWrapping;
+        this.sandDisplacement.wrapT = THREE.RepeatWrapping;
+        this.sandDisplacement.repeat.set(6, 6);
+
+        // Video texture for TV only (sea.mp4)
+        this.tvVideoElement = document.createElement('video');
+        this.tvVideoElement.src = 'textures/sea.mp4';
+        this.tvVideoElement.crossOrigin = 'anonymous';
+        this.tvVideoElement.loop = true;
+        this.tvVideoElement.muted = true;
+        this.tvVideoElement.playsInline = true;
+        this.tvVideoElement.autoplay = true;
+        this.tvVideoTexture = new THREE.VideoTexture(this.tvVideoElement);
+        this.tvVideoTexture.minFilter = THREE.LinearFilter;
+        this.tvVideoTexture.magFilter = THREE.LinearFilter;
+        this.tvVideoTexture.format = THREE.RGBFormat;
+        this.tvVideoTexture.generateMipmaps = false;
+
+        // Start video playback
+        this.tvVideoElement.play().catch(() => {
+            console.log('Video autoplay blocked; user interaction required.');
+        });
+
+        // create animated caustics texture
+        this._causticCanvas = document.createElement('canvas');
+        this._causticCanvas.width = 256;
+        this._causticCanvas.height = 256;
+        this._causticCtx = this._causticCanvas.getContext('2d');
+        this.causticsTexture = new THREE.CanvasTexture(this._causticCanvas);
+        this.causticsTexture.wrapS = THREE.RepeatWrapping;
+        this.causticsTexture.wrapT = THREE.RepeatWrapping;
+        this.causticsTexture.repeat.set(4, 4);
+
 
         
 
-        // plane related attributes
-        this.diffusePlaneColor = "#808080"  // Changed to pure red
-        this.specularPlaneColor = "#442211"  // Warm brown for wooden floor specular highlights
-        this.planeShininess = 100
+        // plane related attributes (seafloor)
+        this.diffusePlaneColor = "#997755"  // Sandy brown
+        this.specularPlaneColor = "#6b5d50"  // Muted sand specular
+        this.planeShininess = 20  // low shine for sand
 
-        this.planeMaterial = new THREE.MeshPhongMaterial( {
+        this.planeMaterial = new THREE.MeshStandardMaterial( {
             color: this.diffusePlaneColor,
-            specular: this.specularPlaneColor,
-            shininess: this.planeShininess,
+            map: this.sandTexture,
+            normalMap: this.sandNormal,
+            normalScale: new THREE.Vector2(0.5, 0.5),
+            displacementMap: this.sandDisplacement,
+            displacementScale: 0.02,
+            displacementBias: 0.0,
+            roughness: 0.8,
+            metalness: 0.0,
             side: THREE.DoubleSide
         } );
 
@@ -159,16 +217,23 @@ class MyContents  {
 
 
         // Create a Plane Mesh with basic material (floor/background)
-        let plane = new THREE.PlaneGeometry( 20, 20 );
+        // add sufficient segments so displacement/normal details can bend the mesh locally
+        let plane = new THREE.PlaneGeometry( 20, 20, 200, 200 );
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
         this.planeMesh.receiveShadow = true;
 
+        // expose ground reference for GUI controls
+        this.ground = this.planeMesh;
+
         // add plane to terrain group so it's organized
         this.terrainGroup.add(this.planeMesh);
         
         this.app.scene.add(this.terrainGroup);
+
+        // add starfish group to scene
+        this.app.scene.add(this.starfishGroup);
 
         // add other groups to scene
         this.app.scene.add(this.rocksGroup);
@@ -176,21 +241,17 @@ class MyContents  {
         this.app.scene.add(this.fishGroup);
         this.app.scene.add(this.bubblesGroup);
 
-        // create and add a rock to the scene
-        const rock = new MyRock({ size: 0.5, detail: 0, rockTexture: this.rockTexture });
-        rock.position.set(1, 0.2, 1);
-        // Enable shadows on all rock meshes
-        rock.traverse((child) => {
-            if (child.isMesh) {
-                child.castShadow = true;
-                child.receiveShadow = true;
-            }
-        });
-        this.rocksGroup.add(rock);
+        // spawn many small rocks scattered around the scene
+        for (let i = 0; i < this.maxRocks; ++i) {
+            this.spawnRandomRock();
+        }
 
         for (let i = 0; i < this.maxCorals; ++i) {
             this.spawnRandomCoral();
         }
+
+        // spawn 5 starfish randomly using tessellated textured geometry
+        for (let i = 0; i < 5; ++i) this.spawnRandomStarfish();
 
         // Apply a Perlin-noise shader to the first coral to add subtle organic variation
         try {
@@ -223,22 +284,41 @@ class MyContents  {
                 }
 
         // Create and add submarine
-    this.submarine = new MySubmarine();
-    // Enable shadows on all submarine meshes
-    this.submarine.traverse((child) => {
-        if (child.isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-        }
-    });
-    this.app.scene.add(this.submarine);
-        // Apply animated canvas texture to submarine body if available
-        try {
-            if (this.videoTexture && this.submarine && this.submarine.body && this.submarine.body.material) {
-                this.submarine.body.material.map = this.videoTexture;
-                this.submarine.body.material.needsUpdate = true;
+        this.submarine = new MySubmarine();
+        // Enable shadows on all submarine meshes
+        this.submarine.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
             }
-        } catch (e) {}
+        });
+        this.app.scene.add(this.submarine);
+
+        // Create two retro diving-helmet TVs with video texture at random positions
+        this.tv = new MyTv({ scale: 1.0 });
+        const randomX1 = (Math.random() * 2 - 1) * 7;  // -7 to 7
+        const randomZ1 = (Math.random() * 2 - 1) * 7;  // -7 to 7
+        const randomRotation1 = Math.random() * Math.PI * 2;  // Random rotation
+        this.tv.position.set(randomX1, 0, randomZ1);
+        this.tv.rotation.y = randomRotation1;
+        this.app.scene.add(this.tv);
+        
+        // Second TV at random position
+        this.tv2 = new MyTv({ scale: 1.0 });
+        const randomX2 = (Math.random() * 2 - 1) * 7;  // -7 to 7
+        const randomZ2 = (Math.random() * 2 - 1) * 7;  // -7 to 7
+        const randomRotation2 = Math.random() * Math.PI * 2;  // Random rotation
+        this.tv2.position.set(randomX2, 0, randomZ2);
+        this.tv2.rotation.y = randomRotation2;
+        this.app.scene.add(this.tv2);
+        
+        // Apply sea.mp4 to both TV screens
+        if (this.tv && this.tvVideoTexture) {
+            this.tv.setVideoTexture(this.tvVideoTexture);
+        }
+        if (this.tv2 && this.tvVideoTexture) {
+            this.tv2.setVideoTexture(this.tvVideoTexture);
+        }
  
         // register submarine as a danger target so flock will avoid it
         if (this.flock) this.flock.addAvoidTarget(this.submarine, 4.0, 4.0);
@@ -270,7 +350,16 @@ class MyContents  {
                     const maxAniso = renderer && renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 1;
                     if (this.coralTexture) { this.coralTexture.anisotropy = maxAniso; this.coralTexture.minFilter = THREE.LinearMipMapLinearFilter; this.coralTexture.generateMipmaps = true; }
                     if (this.scalesTexture) { this.scalesTexture.anisotropy = maxAniso; this.scalesTexture.minFilter = THREE.LinearMipMapLinearFilter; this.scalesTexture.generateMipmaps = true; }
-                    if (this.videoTexture) { this.videoTexture.anisotropy = Math.min(4, maxAniso); this.videoTexture.generateMipmaps = true; }
+                    if (this.sandTexture) { this.sandTexture.anisotropy = maxAniso; this.sandTexture.minFilter = THREE.LinearMipMapLinearFilter; this.sandTexture.generateMipmaps = true; }
+                    if (this.sandNormal) { this.sandNormal.anisotropy = maxAniso; this.sandNormal.minFilter = THREE.LinearMipMapLinearFilter; this.sandNormal.generateMipmaps = true; }
+                    if (this.tvVideoTexture) { this.tvVideoTexture.anisotropy = Math.min(4, maxAniso); }
+                    // Apply anisotropy to rock textures in the scene
+                    this.rocksGroup.traverse((obj) => {
+                        if (obj.isMesh && obj.material) {
+                            if (obj.material.map) { obj.material.map.anisotropy = maxAniso; }
+                            if (obj.material.bumpMap) { obj.material.bumpMap.anisotropy = maxAniso; }
+                        }
+                    });
                 } catch (e) {}
 
             console.log('MyContents initialized: spawned', this.fishPool.length, 'fish');
@@ -525,6 +614,55 @@ class MyContents  {
         }
     }
 
+    spawnRandomRock() {
+        // choose random x,z inside floor area
+        const area = 8;
+        const x = (Math.random() * 2 - 1) * area;
+        const z = (Math.random() * 2 - 1) * area;
+        const y = 0.05; // sit on plane
+        
+        // tiny rocks, varying sizes
+        const size = 0.03 + Math.random() * 0.08;
+        const rock = new MyRock({ size: size, detail: 1 });
+        rock.position.set(x, y, z);
+        // random rotation
+        rock.rotation.x = Math.random() * Math.PI;
+        rock.rotation.y = Math.random() * Math.PI;
+        rock.rotation.z = Math.random() * Math.PI;
+        
+        // Apply Perlin noise shader for organic color variation
+        try {
+            if (typeof rock.applyNoiseShader === 'function') {
+                rock.applyNoiseShader();
+            }
+        } catch (e) {}
+        
+        this.rockPool.push(rock);
+        this.rocksGroup.add(rock);
+    }
+
+    updateRockCount(newCount) {
+        const currentCount = this.rockPool.length;
+        
+        if (newCount > currentCount) {
+            // Spawn more rocks
+            for (let i = 0; i < newCount - currentCount; ++i) {
+                this.spawnRandomRock();
+            }
+        } else if (newCount < currentCount) {
+            // Remove rocks
+            const toRemove = currentCount - newCount;
+            for (let i = 0; i < toRemove; ++i) {
+                if (this.rockPool.length > 0) {
+                    const rock = this.rockPool.pop();
+                    if (rock.parent) rock.parent.remove(rock);
+                }
+            }
+        }
+        
+        this.maxRocks = newCount;
+    }
+
     spawnRandomCoral() {
         const cx = (Math.random() * 2 - 1) * 6;
         const cz = (Math.random() * 2 - 1) * 6;
@@ -545,6 +683,32 @@ class MyContents  {
         this.coralPool.push(coral);
         // update obstacle list so new coral is considered for collisions
         this.buildObstacleList();
+    }
+
+    spawnRandomStarfish() {
+        // choose random x,z inside floor area (approx -6..6) and y slightly above plane
+        const area = 6;
+        const x = (Math.random() * 2 - 1) * area;
+        const z = (Math.random() * 2 - 1) * area;
+        const y = 0.02 + Math.random() * 0.06;
+        const basePos = new THREE.Vector3(x, y, z);
+        if (this.starfishPool.length < this.maxStarfish) {
+            // make starfish smaller (tinnier) and thinner, and do NOT use the fish scales texture
+            const radius = 0.12 + Math.random() * 0.18; // 0.12 .. 0.3
+            const thickness = 0.01 + Math.random() * 0.03; // very thin
+            const detail = 12; // more tessellation for texturing
+            const sf = new MyStarfish({ radius: radius, detail: detail, thickness: thickness, texture: this.coralTexture });
+            sf.position.copy(basePos);
+            sf.rotation.x = -Math.PI / 2; // lay flat on plane
+            this.starfishPool.push(sf);
+            this.starfishGroup.add(sf);
+        } else {
+            // reuse pool
+            const i = Math.floor(Math.random() * this.starfishPool.length);
+            const s = this.starfishPool[i];
+            s.position.copy(basePos);
+            if (!s.parent) this.starfishGroup.add(s);
+        }
     }
     
     /**
@@ -614,29 +778,38 @@ class MyContents  {
         // when app.timePaused is true we pass delta = 0 so animations (bubbles, spawns, etc.) freeze
         const delta = (this.app && this.app.timePaused) ? 0 : this._clock.getDelta();
 
-        // update animated canvas (video-like) texture
+        // update animated caustics texture for seafloor
         try {
-            if (this._videoCtx && this.videoTexture) {
-                const t = ((typeof performance !== 'undefined') ? performance.now() : Date.now()) * 0.001;
-                const w = this._videoCanvas.width;
-                const h = this._videoCanvas.height;
-                const ctx = this._videoCtx;
-                // clear
-                ctx.fillStyle = '#0b2b3a';
+            if (this._causticCtx && this.causticsTexture) {
+                const t = ((typeof performance !== 'undefined') ? performance.now() : Date.now()) * 0.0005;
+                const w = this._causticCanvas.width;
+                const h = this._causticCanvas.height;
+                const ctx = this._causticCtx;
+                // clear with dark base
+                ctx.fillStyle = '#111111';
                 ctx.fillRect(0, 0, w, h);
-                // moving gradient bands
-                for (let i = 0; i < 6; i++) {
-                    const x = (Math.sin(t * (0.5 + i * 0.25) + i) * 0.5 + 0.5) * w;
-                    ctx.fillStyle = `rgba(${50 + i*20},${80 + i*10},${120 + i*8},0.2)`;
-                    ctx.fillRect((x % w) - w, 0, w * 0.6, h);
-                }
-                // add subtle moving circles
+                // draw caustic-like ripples using moving sine waves
                 for (let i = 0; i < 8; i++) {
-                    const cx = (Math.sin(t * (0.8 + i * 0.12) + i * 1.3) * 0.5 + 0.5) * w;
-                    const cy = (Math.cos(t * (0.6 + i * 0.08) + i * 0.7) * 0.5 + 0.5) * h;
-                    ctx.beginPath(); ctx.arc(cx, cy, 20 + (i % 3) * 8, 0, Math.PI * 2); ctx.fillStyle = `rgba(200,220,255,${0.03 + (i%3)*0.02})`; ctx.fill();
+                    ctx.strokeStyle = `rgba(200,220,255,${0.15 + (i % 3) * 0.08})`;
+                    ctx.lineWidth = 2 + (i % 3);
+                    ctx.beginPath();
+                    for (let x = 0; x < w; x += 5) {
+                        const y = h * 0.5 + Math.sin((x * 0.02) + t * (0.8 + i * 0.1) + i * 1.5) * 15;
+                        if (x === 0) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                    }
+                    ctx.stroke();
                 }
-                this.videoTexture.needsUpdate = true;
+                // add some moving circles for caustic shimmer
+                for (let i = 0; i < 4; i++) {
+                    const cx = (Math.sin(t * (0.6 + i * 0.15)) * 0.5 + 0.5) * w;
+                    const cy = (Math.cos(t * (0.5 + i * 0.12)) * 0.5 + 0.5) * h;
+                    ctx.fillStyle = `rgba(200,220,255,${0.1})`;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 30 + (i % 2) * 10, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                this.causticsTexture.needsUpdate = true;
             }
         } catch (e) {}
 
@@ -683,6 +856,11 @@ class MyContents  {
             
         }
         coralTime += now() - coralStart;
+
+        // Update TV (antenna wobble animation)
+        if (this.tv && typeof this.tv.update === 'function') {
+            this.tv.update(delta);
+        }
 
         // Update submarine
         const submarineStart = now();
@@ -1016,7 +1194,159 @@ class MyContents  {
         this._selected = null;
     }
 
+    // Procedurally generate a sand color/albedo texture with height-based gradient blending
+    _generateSandTexture(width, height) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
 
+        // base sandy color
+        ctx.fillStyle = '#c9a876';
+        ctx.fillRect(0, 0, width, height);
+
+        // add multi-scale Perlin-like noise for smooth, natural appearance
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+        for (let i = 0; i < width * height; i++) {
+            const x = i % width;
+            const y = Math.floor(i / width);
+            
+            // Multi-scale noise for smooth variation with fine detail
+            const noise1 = this._perlinLike(x * 0.01, y * 0.01, 0);      // Large scale
+            const noise2 = this._perlinLike(x * 0.03, y * 0.03, 1);      // Medium scale
+            const noise3 = this._perlinLike(x * 0.08, y * 0.08, 2);      // Fine detail
+            
+            const smoothNoise = noise1 * 0.6 + noise2 * 0.3 + noise3 * 0.1;
+            
+            // Height-based gradient: darken in low areas, lighten on ridges
+            // Use noise3 (fine detail) as height indicator for local ridges
+            const heightGradient = noise3 * 0.5;  // ridges lighter, valleys darker
+            const variation = (smoothNoise + heightGradient) * 30;
+
+            const baseColor = 200;
+            const color = Math.floor(baseColor + variation);
+            const idx = i * 4;
+            data[idx] = Math.max(140, Math.min(255, color));
+            data[idx + 1] = Math.max(140, Math.min(255, Math.floor(color * 0.97)));
+            data[idx + 2] = Math.max(140, Math.min(255, Math.floor(color * 0.92)));
+            data[idx + 3] = 255;
+        }
+        ctx.putImageData(imageData, 0, 0);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearMipMapLinearFilter;
+        tex.generateMipmaps = true;
+        return tex;
+    }
+
+    // Procedurally generate a sand normal map
+    _generateSandNormal(width, height) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#8080ff'; // neutral blue normal (0.5, 0.5, 1.0)
+        ctx.fillRect(0, 0, width, height);
+
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+        for (let i = 0; i < width * height; i++) {
+            const x = i % width;
+            const y = Math.floor(i / width);
+            // use two frequencies for sand ripples
+            const n1 = this._perlinLike(x * 0.02, y * 0.02, 0);
+            const n2 = this._perlinLike(x * 0.08, y * 0.08, 1);
+            const nz = Math.max(0.3, 1 - Math.abs(n1 * 0.5 + n2 * 0.3) * 0.3);
+            const nx = Math.sin(n1 * Math.PI * 2) * 0.3;
+            const ny = Math.cos(n2 * Math.PI * 2) * 0.3;
+            // encode normal: (nx, ny, nz) -> (R, G, B)
+            const r = Math.floor((nx + 1) * 127.5);
+            const g = Math.floor((ny + 1) * 127.5);
+            const b = Math.floor(nz * 255);
+            const idx = i * 4;
+            data[idx] = r;
+            data[idx + 1] = g;
+            data[idx + 2] = b;
+            data[idx + 3] = 255;
+        }
+        ctx.putImageData(imageData, 0, 0);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearMipMapLinearFilter;
+        tex.generateMipmaps = true;
+        return tex;
+    }
+
+    // Simple hash-based Perlin-like noise
+    _perlinLike(x, y, seed) {
+        const xi = Math.floor(x) + seed * 73;
+        const yi = Math.floor(y) + seed * 97;
+        const xf = x - Math.floor(x);
+        const yf = y - Math.floor(y);
+
+        const n00 = Math.sin(xi * 12.9898 + yi * 78.233 + seed) * 43758.5453;
+        const n10 = Math.sin((xi + 1) * 12.9898 + yi * 78.233 + seed) * 43758.5453;
+        const n01 = Math.sin(xi * 12.9898 + (yi + 1) * 78.233 + seed) * 43758.5453;
+        const n11 = Math.sin((xi + 1) * 12.9898 + (yi + 1) * 78.233 + seed) * 43758.5453;
+
+        const u = xf * xf * (3 - 2 * xf);
+        const v = yf * yf * (3 - 2 * yf);
+
+        const nx0 = (n00 % 1) + 0.5;
+        const nx1 = (n10 % 1) + 0.5;
+        const n0 = nx0 + u * ((n00 % 1) + 0.5 - nx0);
+        const n1 = nx1 + u * ((n10 % 1) + 0.5 - nx1);
+        return (n0 + v * (n1 - n0)) - 0.5;
+    }
+
+    // Generate a subtle displacement map for sand ripples and parallax effect
+    _generateSandDisplacement(width, height) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+
+        // Fill with neutral grey (0.5 = no displacement)
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, width, height);
+
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+
+        for (let i = 0; i < width * height; i++) {
+            const x = i % width;
+            const y = Math.floor(i / width);
+
+            // Multi-frequency ripple patterns for subtle displacement
+            // Uses two noise scales to create organic ripple effect
+            const n1 = this._perlinLike(x * 0.02, y * 0.02, 10);  // Large ripples
+            const n2 = this._perlinLike(x * 0.06, y * 0.06, 11);  // Medium ripples
+            
+            // Combine for gentle undulating surface
+            const displacement = (n1 * 0.7 + n2 * 0.3) * 0.5;
+            
+            // Center around 0.5 (neutral), range ~0.3 to 0.7 for subtle effect
+            const value = Math.floor((0.5 + displacement * 0.4) * 255);
+
+            const idx = i * 4;
+            data[idx] = value;      // R
+            data[idx + 1] = value;  // G
+            data[idx + 2] = value;  // B
+            data[idx + 3] = 255;    // A
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearMipMapLinearFilter;
+        tex.generateMipmaps = true;
+        return tex;
+    }
 }
 
 export { MyContents };

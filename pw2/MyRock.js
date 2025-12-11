@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * MyRock: a rock object implemented as an Object3D
+ * MyRock: a tessellated rock object with procedural texture and bump mapping
  */
 class MyRock extends THREE.Object3D {
     /**
@@ -11,31 +11,246 @@ class MyRock extends THREE.Object3D {
         super();
         this.type = 'Group';
         const size = options.size || 1;
+        const detail = options.detail || 2;  // tessellation segments
         const rockTexture = options.rockTexture || null;
+        const bumpTexture = options.bumpTexture || null;
 
-        // Rock geometry
-        const rockGeom = new THREE.BoxGeometry(size, size, size);
-        let rockMat;
-        if (rockTexture) {
-            rockTexture.wrapS = THREE.RepeatWrapping;
-            rockTexture.wrapT = THREE.RepeatWrapping;
-            rockTexture.repeat.set(1, 1); // Adjust tiling as needed
-            rockMat = new THREE.MeshPhongMaterial({ 
-                color: 0xffffff, 
-                shininess: 60,           
-                specular: 0x888888,
-                map: rockTexture
-            });
-        }   else {
-            rockMat = new THREE.MeshPhongMaterial({ 
-                color: 0x888888, 
-                shininess: 30,           
-                specular: 0x444444
-            });
+        // Create tessellated rock geometry with subdivisions for detail
+        const rockGeom = new THREE.BoxGeometry(size, size, size, 4 + detail * 2, 4 + detail * 2, 4 + detail * 2);
+        
+        // Add subtle noise-based displacement to make it look more organic
+        const posAttr = rockGeom.getAttribute('position');
+        const posArray = posAttr.array;
+        for (let i = 0; i < posArray.length; i += 3) {
+            const x = posArray[i];
+            const y = posArray[i + 1];
+            const z = posArray[i + 2];
+            // Add organic roughness using hash-based noise
+            const noise = this._perlinLike(x * 2, y * 2, z * 2, 0) * 0.15;
+            posArray[i] += noise * size;
+            posArray[i + 1] += noise * size;
+            posArray[i + 2] += noise * size;
         }
+        posAttr.needsUpdate = true;
+        rockGeom.computeVertexNormals();
+
+        // Generate procedural rock texture and bump map
+        const rockColorTex = this._generateRockTexture(512, 512);
+        const rockBumpTex = this._generateRockBump(512, 512);
+
+        // Use provided textures if available, otherwise use procedural
+        const colorMap = rockTexture || rockColorTex;
+        const bumpMap = bumpTexture || rockBumpTex;
+
+        // Configure texture wrapping and filtering
+        if (colorMap) {
+            colorMap.wrapS = THREE.RepeatWrapping;
+            colorMap.wrapT = THREE.RepeatWrapping;
+            colorMap.repeat.set(2, 2);
+            colorMap.minFilter = THREE.LinearMipMapLinearFilter;
+            colorMap.generateMipmaps = true;
+        }
+        if (bumpMap) {
+            bumpMap.wrapS = THREE.RepeatWrapping;
+            bumpMap.wrapT = THREE.RepeatWrapping;
+            bumpMap.repeat.set(2, 2);
+            bumpMap.minFilter = THREE.LinearMipMapLinearFilter;
+            bumpMap.generateMipmaps = true;
+        }
+
+        // Create material with bump map for surface detail
+        const rockMat = new THREE.MeshStandardMaterial({
+            color: 0x6b6b6b,
+            map: colorMap,
+            bumpMap: bumpMap,
+            bumpScale: 0.3,
+            roughness: 0.8,
+            metalness: 0.1,
+            side: THREE.DoubleSide
+        });
 
         const rockMesh = new THREE.Mesh(rockGeom, rockMat);
         this.add(rockMesh);
+        this.rockMesh = rockMesh;  // store for later shader application
+    }
+
+    // Apply Perlin noise shader for organic color variation
+    applyNoiseShader() {
+        if (!this.rockMesh) return;
+        const rockMat = this.rockMesh.material;
+
+        const noiseVert = `
+            varying vec3 vPos;
+            void main() {
+                vPos = position;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `;
+
+        const noiseFrag = `
+            varying vec3 vPos;
+            
+            // Hash-based noise
+            float hash(vec3 p) {
+                return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
+            }
+            
+            // Perlin-like noise
+            float noise(vec3 p) {
+                vec3 i = floor(p);
+                vec3 f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                
+                float n000 = hash(i + vec3(0, 0, 0));
+                float n100 = hash(i + vec3(1, 0, 0));
+                float n010 = hash(i + vec3(0, 1, 0));
+                float n110 = hash(i + vec3(1, 1, 0));
+                float n001 = hash(i + vec3(0, 0, 1));
+                float n101 = hash(i + vec3(1, 0, 1));
+                float n011 = hash(i + vec3(0, 1, 1));
+                float n111 = hash(i + vec3(1, 1, 1));
+                
+                float nx0 = mix(n000, n100, f.x);
+                float nx1 = mix(n010, n110, f.x);
+                float nxy0 = mix(nx0, nx1, f.y);
+                
+                float nx0z = mix(n001, n101, f.x);
+                float nx1z = mix(n011, n111, f.x);
+                float nxy1 = mix(nx0z, nx1z, f.y);
+                
+                return mix(nxy0, nxy1, f.z);
+            }
+            
+            void main() {
+                // Multi-scale noise for rocky appearance
+                float n1 = noise(vPos * 2.0);
+                float n2 = noise(vPos * 5.0);
+                float n3 = noise(vPos * 10.0);
+                
+                float rockyNoise = n1 * 0.5 + n2 * 0.3 + n3 * 0.2;
+                
+                // Vary color from dark grey to light grey based on noise
+                vec3 darkGrey = vec3(0.4, 0.39, 0.38);
+                vec3 lightGrey = vec3(0.6, 0.58, 0.56);
+                vec3 color = mix(darkGrey, lightGrey, rockyNoise);
+                
+                gl_FragColor = vec4(color, 1.0);
+            }
+        `;
+
+        const shaderUniforms = {};
+        const shaderMat = new THREE.ShaderMaterial({
+            uniforms: shaderUniforms,
+            vertexShader: noiseVert,
+            fragmentShader: noiseFrag,
+            side: THREE.DoubleSide
+        });
+
+        this.rockMesh.material = shaderMat;
+    }
+
+    // Generate procedural rock color texture
+    _generateRockTexture(width, height) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+
+        // Base grey-brown rock color
+        ctx.fillStyle = '#5a5a5a';
+        ctx.fillRect(0, 0, width, height);
+
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+
+        for (let i = 0; i < width * height; i++) {
+            const x = i % width;
+            const y = Math.floor(i / width);
+
+            // Multi-scale noise for rocky appearance
+            const n1 = this._perlinLike(x * 0.01, y * 0.01, 0, 0);
+            const n2 = this._perlinLike(x * 0.05, y * 0.05, 1, 0);
+            const noise = n1 * 0.6 + n2 * 0.4;
+
+            // Vary color from dark grey to lighter grey
+            const baseColor = 100;
+            const color = Math.floor(baseColor + noise * 60);
+
+            const idx = i * 4;
+            data[idx] = color;
+            data[idx + 1] = color * 0.95;
+            data[idx + 2] = color * 0.9;
+            data[idx + 3] = 255;
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.magFilter = THREE.LinearFilter;
+        return tex;
+    }
+
+    // Generate procedural rock bump map
+    _generateRockBump(width, height) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, width, height);
+
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+
+        for (let i = 0; i < width * height; i++) {
+            const x = i % width;
+            const y = Math.floor(i / width);
+
+            // Higher frequency noise for fine rocky surface detail
+            const n1 = this._perlinLike(x * 0.03, y * 0.03, 2, 0);
+            const n2 = this._perlinLike(x * 0.08, y * 0.08, 3, 0);
+            const bump = (n1 * 0.5 + n2 * 0.5) * 0.5;
+
+            // Center around 0.5 (neutral grey = no bump)
+            const value = Math.floor(127 + bump * 127);
+
+            const idx = i * 4;
+            data[idx] = value;
+            data[idx + 1] = value;
+            data[idx + 2] = value;
+            data[idx + 3] = 255;
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.magFilter = THREE.LinearFilter;
+        return tex;
+    }
+
+    // Simple hash-based Perlin-like noise
+    _perlinLike(x, y, z, seed) {
+        const xi = Math.floor(x) + seed * 73;
+        const yi = Math.floor(y) + seed * 97;
+        const zi = Math.floor(z) + seed * 113;
+        const xf = x - Math.floor(x);
+        const yf = y - Math.floor(y);
+
+        // 2D hash for simplicity (ignore z for now)
+        const n00 = Math.sin(xi * 12.9898 + yi * 78.233) * 43758.5453;
+        const n10 = Math.sin((xi + 1) * 12.9898 + yi * 78.233) * 43758.5453;
+        const n01 = Math.sin(xi * 12.9898 + (yi + 1) * 78.233) * 43758.5453;
+        const n11 = Math.sin((xi + 1) * 12.9898 + (yi + 1) * 78.233) * 43758.5453;
+
+        const u = xf * xf * (3 - 2 * xf);
+        const v = yf * yf * (3 - 2 * yf);
+
+        const nx0 = (n00 % 1) + 0.5;
+        const nx1 = (n10 % 1) + 0.5;
+        const n0 = nx0 + u * ((n00 % 1) + 0.5 - nx0);
+        const n1 = nx1 + u * ((n10 % 1) + 0.5 - nx1);
+        return (n0 + v * (n1 - n0)) - 0.5;
     }
 }
 

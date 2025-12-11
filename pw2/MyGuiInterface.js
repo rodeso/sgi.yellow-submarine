@@ -45,20 +45,38 @@ class MyGuiInterface  {
         generalFolder.add(this.app, 'timePaused').name('Pause Time');
         generalFolder.open();
 
-        // Plane folder
-        const planeFolder = this.datgui.addFolder('Plane');
-        planeFolder.addColor(data, 'diffuse color').onChange((value) => { 
-            this.contents.updateDiffusePlaneColor(value) 
-        });
-        planeFolder.addColor(data, 'specular color').onChange((value) => { 
-            this.contents.updateSpecularPlaneColor(value) 
-        });
-        planeFolder.add(this.contents, 'planeShininess', 0, 1000)
-            .name("shininess")
-            .onChange((value) => { 
-                this.contents.updatePlaneShininess(value) 
-            });
-        planeFolder.close();
+        const seafloorFolder = this.datgui.addFolder('Seafloor');
+        const seafloorGui = {
+            sandColor: '#997755',
+            sandRepeat: 6,
+            roughness: 0.8,
+            normalScale: 0.5,
+            displacementScale: 0.02,
+            updateMaterial: () => {
+                const ground = this.contents.ground || this.contents.planeMesh;
+                if (ground && ground.material) {
+                    ground.material.color.setStyle(seafloorGui.sandColor);
+                    ground.material.roughness = seafloorGui.roughness;
+                    ground.material.displacementScale = seafloorGui.displacementScale;
+                    if (this.contents.sandTexture) {
+                        this.contents.sandTexture.repeat.set(seafloorGui.sandRepeat, seafloorGui.sandRepeat);
+                    }
+                    if (this.contents.sandNormal) {
+                        ground.material.normalScale.set(seafloorGui.normalScale, seafloorGui.normalScale);
+                    }
+                    if (this.contents.sandDisplacement && this.contents.sandDisplacement.repeat) {
+                        this.contents.sandDisplacement.repeat.set(seafloorGui.sandRepeat, seafloorGui.sandRepeat);
+                    }
+                }
+            }
+        };
+
+        seafloorFolder.addColor(seafloorGui, 'sandColor').name('Sand Color').onChange(seafloorGui.updateMaterial);
+        seafloorFolder.add(seafloorGui, 'sandRepeat', 1, 20, 0.5).name('Texture Repeat').onChange(seafloorGui.updateMaterial);
+        seafloorFolder.add(seafloorGui, 'roughness', 0.0, 1.0, 0.05).name('Roughness').onChange(seafloorGui.updateMaterial);
+        seafloorFolder.add(seafloorGui, 'normalScale', 0.0, 2.0, 0.1).name('Normal Map Scale').onChange(seafloorGui.updateMaterial);
+        seafloorFolder.add(seafloorGui, 'displacementScale', 0.0, 0.2, 0.01).name('Displacement Scale').onChange(seafloorGui.updateMaterial);
+        seafloorFolder.open();
 
         // Camera folder
         const cameraFolder = this.datgui.addFolder('Camera');
@@ -273,6 +291,30 @@ class MyGuiInterface  {
         });
 
         bvHFolder.close();
+
+        // Rocks folder
+        const rocksFolder = this.datgui.addFolder('Rocks');
+        const rocksGui = {
+            scale: 1.0,
+            count: 50,
+            updateScale: () => {
+                // Scale all rocks in the scene
+                this.contents.rocksGroup.traverse((obj) => {
+                    if (obj !== this.contents.rocksGroup && obj.parent === this.contents.rocksGroup) {
+                        // Only scale direct children (individual rocks)
+                        obj.scale.setScalar(rocksGui.scale);
+                    }
+                });
+            },
+            updateCount: () => {
+                this.contents.updateRockCount(rocksGui.count);
+            }
+        };
+
+        rocksFolder.add(rocksGui, 'scale', 0.1, 3.0, 0.1).name('Rock Size').onChange(rocksGui.updateScale);
+        rocksFolder.add(rocksGui, 'count', 0, 200, 1).name('Rock Count').onChange(rocksGui.updateCount);
+        rocksFolder.open();
+
     }
 }
 
