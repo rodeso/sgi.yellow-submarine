@@ -179,7 +179,7 @@ class MyContents  {
             displacementMap: this.sandDisplacement,
             displacementScale: 0.02,
             displacementBias: 0.0,
-            roughness: 0.8,
+            roughness: 0.85,
             metalness: 0.0,
             side: THREE.DoubleSide
         } );
@@ -301,6 +301,13 @@ class MyContents  {
         const randomRotation1 = Math.random() * Math.PI * 2;  // Random rotation
         this.tv.position.set(randomX1, 0, randomZ1);
         this.tv.rotation.y = randomRotation1;
+        // Enable shadows on all TV meshes
+        this.tv.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+            }
+        });
         this.app.scene.add(this.tv);
         
         // Second TV at random position
@@ -310,6 +317,13 @@ class MyContents  {
         const randomRotation2 = Math.random() * Math.PI * 2;  // Random rotation
         this.tv2.position.set(randomX2, 0, randomZ2);
         this.tv2.rotation.y = randomRotation2;
+        // Enable shadows on all TV meshes
+        this.tv2.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+            }
+        });
         this.app.scene.add(this.tv2);
         
         // Apply sea.mp4 to both TV screens
@@ -622,7 +636,7 @@ class MyContents  {
         const y = 0.05; // sit on plane
         
         // tiny rocks, varying sizes
-        const size = 0.03 + Math.random() * 0.08;
+        const size = 0.03 + Math.random() * 0.5;
         const rock = new MyRock({ size: size, detail: 1 });
         rock.position.set(x, y, z);
         // random rotation
@@ -636,6 +650,22 @@ class MyContents  {
                 rock.applyNoiseShader();
             }
         } catch (e) {}
+        
+        // Enable shadows and build BVH for rock meshes
+        rock.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+                // Build BVH for each rock mesh for better performance with collision/raycasting
+                if (child.geometry && !child.geometry.boundsTree) {
+                    try {
+                        child.geometry.boundsTree = new MeshBVH(child.geometry, this.bvhOptions);
+                    } catch (e) {
+                        // ignore BVH build failures
+                    }
+                }
+            }
+        });
         
         this.rockPool.push(rock);
         this.rocksGroup.add(rock);
@@ -1144,7 +1174,6 @@ class MyContents  {
         const intersects = this.raycaster.intersectObjects(this.app.scene.children, true);
         if (intersects && intersects.length > 0) {
             let picked = intersects[0].object;
-            // climb up to find a meaningful top-level object that is direct child of flock.group or coralsGroup or rocksGroup or submarine
             while (picked && picked.parent && picked.parent !== this.flock.group && picked.parent !== this.fishGroup && picked.parent !== this.coralsGroup && picked.parent !== this.rocksGroup && picked.parent !== this.app.scene) {
                 picked = picked.parent;
             }

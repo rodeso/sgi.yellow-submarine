@@ -199,7 +199,7 @@ class MyGuiInterface  {
                 this.contents.submarine.warningLightSpeed = v; 
             });
         
-        warningLightFolder.open();
+        warningLightFolder.close();
         
         // Flock folder - controls for boids
         const flockFolder = this.datgui.addFolder('Flock');
@@ -313,7 +313,7 @@ class MyGuiInterface  {
 
         rocksFolder.add(rocksGui, 'scale', 0.1, 3.0, 0.1).name('Rock Size').onChange(rocksGui.updateScale);
         rocksFolder.add(rocksGui, 'count', 0, 200, 1).name('Rock Count').onChange(rocksGui.updateCount);
-        rocksFolder.open();
+        rocksFolder.close();
 
     }
 }
