@@ -1169,8 +1169,8 @@ class MyContents  {
         if (intersects && intersects.length > 0) {
             let picked = intersects[0].object;
             
-            // climb up to find a meaningful top-level object that is direct child of flock.group, fishGroup, coralsGroup, rocksGroup or scene
-            const targetParents = [this.flock.group, this.fishGroup, this.coralsGroup, this.rocksGroup, this.app.scene];
+            // climb up to find a meaningful top-level object that is direct child of flock.group, fishGroup, coralsGroup, rocksGroup, bubblesGroup, starfishGroup or scene
+            const targetParents = [this.flock.group, this.fishGroup, this.coralsGroup, this.rocksGroup, this.bubblesGroup, this.starfishGroup, this.app.scene];
             
             while (picked && picked.parent && !targetParents.includes(picked.parent)) {
                 picked = picked.parent;
