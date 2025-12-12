@@ -101,16 +101,7 @@ class MyGuiInterface  {
         
         // Depth of Field controls (only for Free-Fly camera)
         const dofFolder = cameraFolder.addFolder('Depth of Field (Free-Fly only)');
-        dofFolder.add(this.app, 'dofEnabled')
-            .name('Enable DOF')
-            .onChange((value) => {
-                // Update rock shader color adjustment when DOF changes
-                if (this.contents && this.contents.updateRockShaderColors) {
-                    // Apply gamma 2.2 when DOF is on to compensate for OutputPass gamma correction
-                    // OutputPass converts linear->sRGB (gamma 2.2), so we pre-apply gamma 2.2 to cancel it out
-                    this.contents.updateRockShaderColors(value ? 2.2 : 1.0);
-                }
-            });
+        dofFolder.add(this.app, 'dofEnabled').name('Enable DOF');
         
         dofFolder.add(this.app.bokehParams, 'focus', 0.1, 100.0, 0.1)
             .name('Focus Distance')

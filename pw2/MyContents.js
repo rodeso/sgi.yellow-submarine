@@ -644,12 +644,8 @@ class MyContents  {
         rock.rotation.y = Math.random() * Math.PI;
         rock.rotation.z = Math.random() * Math.PI;
         
-        // Apply Perlin noise shader for organic color variation
-        try {
-            if (typeof rock.applyNoiseShader === 'function') {
-                rock.applyNoiseShader();
-            }
-        } catch (e) {}
+        // Don't apply shader - using procedural texture instead for shadow support
+        // Shader version: rock.applyNoiseShader();
         
         // Enable shadows and build BVH for rock meshes
         rock.traverse((child) => {
@@ -733,6 +729,15 @@ class MyContents  {
             const sf = new MyStarfish({ radius: radius, detail: detail, thickness: thickness, texture: this.coralTexture });
             sf.position.copy(basePos);
             sf.rotation.x = -Math.PI / 2; // lay flat on plane
+            
+            // Enable shadows on starfish meshes
+            sf.traverse((child) => {
+                if (child.isMesh) {
+                    child.castShadow = true;
+                    child.receiveShadow = true;
+                }
+            });
+            
             this.starfishPool.push(sf);
             this.starfishGroup.add(sf);
         } else {

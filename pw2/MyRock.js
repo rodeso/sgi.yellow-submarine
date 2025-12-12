@@ -84,8 +84,6 @@ class MyRock extends THREE.Object3D {
         if (!this.originalMaterial) {
             this.originalMaterial = this.rockMesh.material;
         }
-        
-        const rockMat = this.rockMesh.material;
 
         const noiseVert = `
             varying vec3 vPos;
@@ -144,7 +142,6 @@ class MyRock extends THREE.Object3D {
                 vec3 color = mix(darkGrey, lightGrey, rockyNoise);
                 
                 // Apply gamma correction adjustment when DOF is on
-                // OutputPass applies gamma 2.2, so we pre-apply inverse gamma to compensate
                 color = pow(color, vec3(colorAdjust));
                 
                 gl_FragColor = vec4(color, 1.0);
@@ -152,8 +149,9 @@ class MyRock extends THREE.Object3D {
         `;
 
         const shaderUniforms = {
-            colorAdjust: { value: 1.0 }  // default: no adjustment
+            colorAdjust: { value: 1.0 }
         };
+        
         const shaderMat = new THREE.ShaderMaterial({
             uniforms: shaderUniforms,
             vertexShader: noiseVert,
@@ -161,7 +159,7 @@ class MyRock extends THREE.Object3D {
             side: THREE.DoubleSide
         });
 
-        this.shaderMaterial = shaderMat;  // save shader material
+        this.shaderMaterial = shaderMat;
         this.rockMesh.material = shaderMat;
     }
 
@@ -195,19 +193,30 @@ class MyRock extends THREE.Object3D {
             const x = i % width;
             const y = Math.floor(i / width);
 
-            // Multi-scale noise for rocky appearance
-            const n1 = this._perlinLike(x * 0.01, y * 0.01, 0, 0);
-            const n2 = this._perlinLike(x * 0.05, y * 0.05, 1, 0);
-            const noise = n1 * 0.6 + n2 * 0.4;
+            // Multi-scale noise matching the shader (scales: 2.0, 5.0, 10.0)
+            // Scale down for texture space
+            const scale = 0.02; // adjust to match shader frequency
+            const n1 = this._perlinLike(x * scale * 2.0, y * scale * 2.0, 0, 0);
+            const n2 = this._perlinLike(x * scale * 5.0, y * scale * 5.0, 1, 0);
+            const n3 = this._perlinLike(x * scale * 10.0, y * scale * 10.0, 2, 0);
+            
+            // Combine with same weights as shader: 0.5, 0.3, 0.2
+            const rockyNoise = n1 * 0.5 + n2 * 0.3 + n3 * 0.2;
 
-            // Vary color from dark grey to lighter grey
-            const baseColor = 100;
-            const color = Math.floor(baseColor + noise * 60);
+            // Lighter grey range for better visibility
+            const darkGrey = [170, 127, 125];   // 0.51 * 255 ≈ 130
+            const lightGrey = [210, 175, 170];  // 0.71 * 255 ≈ 180
+            
+            // Mix between dark and light based on noise (0 to 1)
+            const t = (rockyNoise + 0.5); // noise is -0.5 to 0.5, convert to 0 to 1
+            const r = Math.floor(darkGrey[0] + (lightGrey[0] - darkGrey[0]) * t);
+            const g = Math.floor(darkGrey[1] + (lightGrey[1] - darkGrey[1]) * t);
+            const b = Math.floor(darkGrey[2] + (lightGrey[2] - darkGrey[2]) * t);
 
             const idx = i * 4;
-            data[idx] = color;
-            data[idx + 1] = color * 0.95;
-            data[idx + 2] = color * 0.9;
+            data[idx] = Math.max(0, Math.min(255, r));
+            data[idx + 1] = Math.max(0, Math.min(255, g));
+            data[idx + 2] = Math.max(0, Math.min(255, b));
             data[idx + 3] = 255;
         }
 
@@ -215,6 +224,8 @@ class MyRock extends THREE.Object3D {
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearMipMapLinearFilter;
+        tex.generateMipmaps = true;
         return tex;
     }
 
