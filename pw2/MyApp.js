@@ -4,6 +4,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { MyContents } from './MyContents.js';
 import { MyGuiInterface } from './MyGuiInterface.js';
 import Stats from 'three/addons/libs/stats.module.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /**
  * This class contains the application object
@@ -33,6 +37,16 @@ class MyApp  {
         this.contents = null
         // global time pause flag (used by contents to freeze time-based updates)
         this.timePaused = false
+        
+        // Post-processing attributes
+        this.composer = null
+        this.bokehPass = null
+        this.dofEnabled = false
+        this.bokehParams = {
+            focus: 10.0,
+            aperture: 3,
+            maxblur: 0.002
+        }
         this._renderPerf = {
             frame: 0,
             camera: 0,
@@ -75,6 +89,32 @@ class MyApp  {
 
         // manage window resizes
         window.addEventListener('resize', this.onResize.bind(this), false );
+    }
+    
+    /**
+     * Initialize post-processing composer with depth of field effect
+     */
+    initPostProcessing() {
+        // Create composer
+        this.composer = new EffectComposer(this.renderer);
+        
+        // Add render pass
+        const renderPass = new RenderPass(this.scene, this.activeCamera);
+        this.composer.addPass(renderPass);
+        
+        // Add Bokeh (Depth of Field) pass
+        this.bokehPass = new BokehPass(this.scene, this.activeCamera, {
+            focus: this.bokehParams.focus,
+            aperture: this.bokehParams.aperture,
+            maxblur: this.bokehParams.maxblur,
+            width: window.innerWidth,
+            height: window.innerHeight
+        });
+        this.composer.addPass(this.bokehPass);
+        
+        // Add output pass to handle proper tone mapping and color space conversion
+        const outputPass = new OutputPass();
+        this.composer.addPass(outputPass);
     }
 
     /**
@@ -142,6 +182,13 @@ class MyApp  {
             }
             // keep alias updated whenever active camera changes
             this.camera = this.activeCamera
+            
+            // Update composer camera for DOF effect
+            if (this.composer && this.bokehPass) {
+                // Update both render pass and bokeh pass cameras
+                this.composer.passes[0].camera = this.activeCamera;
+                this.bokehPass.camera = this.activeCamera;
+            }
         }
     }
 
@@ -153,6 +200,11 @@ class MyApp  {
             this.activeCamera.aspect = window.innerWidth / window.innerHeight;
             this.activeCamera.updateProjectionMatrix();
             this.renderer.setSize( window.innerWidth, window.innerHeight );
+            
+            // Update composer size if it exists
+            if (this.composer) {
+                this.composer.setSize(window.innerWidth, window.innerHeight);
+            }
         }
     }
     /**
@@ -204,7 +256,12 @@ class MyApp  {
 
         // render the scene
         const renderStart = now();
-        this.renderer.render(this.scene, this.activeCamera);
+        // Use composer for Free-Fly camera with DOF enabled, otherwise use regular renderer
+        if (this.dofEnabled && this.activeCameraName === 'Free-Fly' && this.composer) {
+            this.composer.render();
+        } else {
+            this.renderer.render(this.scene, this.activeCamera);
+        }
         renderTime += now() - renderStart;
 
         // subsequent async calls to the render loop

@@ -687,6 +687,15 @@ class MyContents  {
         this.maxRocks = newCount;
     }
 
+    // Update color adjustment for all rock shaders (used when DOF is toggled)
+    updateRockShaderColors(adjustValue) {
+        this.rocksGroup.traverse((obj) => {
+            if (obj.isMesh && obj.material && obj.material.uniforms && obj.material.uniforms.colorAdjust) {
+                obj.material.uniforms.colorAdjust.value = adjustValue;
+            }
+        });
+    }
+
     spawnRandomCoral() {
         const cx = (Math.random() * 2 - 1) * 6;
         const cz = (Math.random() * 2 - 1) * 6;

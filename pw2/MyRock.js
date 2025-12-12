@@ -96,6 +96,7 @@ class MyRock extends THREE.Object3D {
         `;
 
         const noiseFrag = `
+            uniform float colorAdjust;
             varying vec3 vPos;
             
             // Hash-based noise
@@ -142,11 +143,17 @@ class MyRock extends THREE.Object3D {
                 vec3 lightGrey = vec3(0.6, 0.58, 0.56);
                 vec3 color = mix(darkGrey, lightGrey, rockyNoise);
                 
+                // Apply gamma correction adjustment when DOF is on
+                // OutputPass applies gamma 2.2, so we pre-apply inverse gamma to compensate
+                color = pow(color, vec3(colorAdjust));
+                
                 gl_FragColor = vec4(color, 1.0);
             }
         `;
 
-        const shaderUniforms = {};
+        const shaderUniforms = {
+            colorAdjust: { value: 1.0 }  // default: no adjustment
+        };
         const shaderMat = new THREE.ShaderMaterial({
             uniforms: shaderUniforms,
             vertexShader: noiseVert,

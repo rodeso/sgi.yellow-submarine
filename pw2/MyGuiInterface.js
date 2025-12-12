@@ -98,6 +98,45 @@ class MyGuiInterface  {
             cameraFolder.add(this.app.activeCamera.position, 'x', 0, 10)
                 .name("x coord");
         }
+        
+        // Depth of Field controls (only for Free-Fly camera)
+        const dofFolder = cameraFolder.addFolder('Depth of Field (Free-Fly only)');
+        dofFolder.add(this.app, 'dofEnabled')
+            .name('Enable DOF')
+            .onChange((value) => {
+                // Update rock shader color adjustment when DOF changes
+                if (this.contents && this.contents.updateRockShaderColors) {
+                    // Apply gamma 2.2 when DOF is on to compensate for OutputPass gamma correction
+                    // OutputPass converts linear->sRGB (gamma 2.2), so we pre-apply gamma 2.2 to cancel it out
+                    this.contents.updateRockShaderColors(value ? 2.2 : 1.0);
+                }
+            });
+        
+        dofFolder.add(this.app.bokehParams, 'focus', 0.1, 100.0, 0.1)
+            .name('Focus Distance')
+            .onChange((value) => {
+                if (this.app.bokehPass) {
+                    this.app.bokehPass.uniforms['focus'].value = value;
+                }
+            });
+        
+        dofFolder.add(this.app.bokehParams, 'aperture', 0, 10, 0.1)
+            .name('Aperture')
+            .onChange((value) => {
+                if (this.app.bokehPass) {
+                    this.app.bokehPass.uniforms['aperture'].value = value;
+                }
+            });
+        
+        dofFolder.add(this.app.bokehParams, 'maxblur', 0.0, 0.05, 0.001)
+            .name('Max Blur')
+            .onChange((value) => {
+                if (this.app.bokehPass) {
+                    this.app.bokehPass.uniforms['maxblur'].value = value;
+                }
+            });
+        
+        dofFolder.close();
         cameraFolder.close();
 
         // Spot Light folder

@@ -15,6 +15,9 @@ contents.init()
 // hooks the contents object in the application object
 app.setContents(contents);
 
+// initialize post-processing effects
+app.initPostProcessing();
+
 // create the gui interface object
 let gui = new MyGuiInterface(app)
 // set the contents object in the gui interface object
