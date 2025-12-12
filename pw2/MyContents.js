@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { MeshBVH, acceleratedRaycast, MeshBVHHelper } from '../lib/three-mesh-bvh/index.module.js';
 import { MyRock } from './MyRock.js';
-import { MyBubble } from './MyBubble.js';
+// import { MyBubble } from './MyBubble.js'; // bubbles disabled
 import { MyCoral } from './MyCoral.js';
 import { MySubmarine } from './MySubmarine.js';
 import { MyFlock } from './MyFlock.js';
 import { MyStarfish } from './MyStarfish.js';
 import { MyTv } from './MyTv.js';
+import { MyVent } from './MyVent.js';
 
 /**
  *  This class contains the contents of our application
@@ -35,6 +36,7 @@ class MyContents  {
         this.starfishGroup = new THREE.Group();
         this.fishGroup = new THREE.Group();
         this.bubblesGroup = new THREE.Group();
+        this.ventsGroup = new THREE.Group();
 
         // logging throttle for debug output (seconds)
         this._logTimer = 0;
@@ -72,12 +74,12 @@ class MyContents  {
         this._collisionSphereHelper = null;
         this._obstacleHelpers = new Map(); // Map of obstacle mesh uuid -> helper sphere
 
-        // multiple bubbles
-        this.bubblePool = [];           // array of MyBubble instances
-        this.maxBubbles = 20;          // pool size
-        this.initialBubbles = 10;       // spawn at init
-        this.spawnInterval = 0.25;     // seconds between spawns (if using incremental spawning)
-        this._spawnTimer = 0;
+        // multiple bubbles (disabled)
+        // this.bubblePool = [];           // array of MyBubble instances
+        // this.maxBubbles = 20;          // pool size
+        // this.initialBubbles = 10;       // spawn at init
+        // this.spawnInterval = 0.25;     // seconds between spawns (if using incremental spawning)
+        // this._spawnTimer = 0;
 
         // multiple fish
         this.fishPool = [];
@@ -94,8 +96,8 @@ class MyContents  {
         this.rockPool = [];
         this.maxRocks = 50;  // current rock count
 
-        // bubble holder
-        this.bubble = null
+        // bubble holder (disabled)
+        // this.bubble = null
 
         // submarine
         this.submarine = null
@@ -178,7 +180,7 @@ class MyContents  {
             normalScale: new THREE.Vector2(0.5, 0.5),
             displacementMap: this.sandDisplacement,
             displacementScale: 0.02,
-            displacementBias: 0.0,
+            displacementBias: -0.5 * 0.02, // center displacement so scaling doesn't shift the floor up
             roughness: 0.85,
             metalness: 0.0,
             side: THREE.DoubleSide
@@ -239,7 +241,8 @@ class MyContents  {
         this.app.scene.add(this.rocksGroup);
         this.app.scene.add(this.coralsGroup);
         this.app.scene.add(this.fishGroup);
-        this.app.scene.add(this.bubblesGroup);
+        // this.app.scene.add(this.bubblesGroup); // bubbles disabled
+        this.app.scene.add(this.ventsGroup);
 
         // spawn many small rocks scattered around the scene
         for (let i = 0; i < this.maxRocks; ++i) {
@@ -261,14 +264,34 @@ class MyContents  {
             }
         } catch (e) {}
 
-        // create an initial set of bubbles at random positions
-        for (let i = 0; i < this.initialBubbles; ++i) {
-            this.spawnRandomBubble();
-        }
+        // bubbles disabled: skip initial bubble spawn
+        // for (let i = 0; i < this.initialBubbles; ++i) {
+        //     this.spawnRandomBubble();
+        // }
 
         // Create a flock using MyFlock which will manage fish movement and animation.
         this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 3.0 });
         this.fishGroup.add(this.flock.group);
+
+        // Add a hydrothermal vent (GPU particles)
+        const ventPos = new THREE.Vector3((Math.random() * 2 - 1) * 6.0, 0.0, (Math.random() * 2 - 1) * 6.0);
+        this.hydroVent = new MyVent({ count: 25000, radius: 0.35, height: 5.0, position: ventPos });
+        // build an agglomerate of rocks as the vent base
+        const clusterCount = THREE.MathUtils.randInt(5, 8);
+        for (let i = 0; i < clusterCount; i++) {
+            const offsetR = THREE.MathUtils.randFloat(0.2, 0.8);
+            const offsetA = Math.random() * Math.PI * 2;
+            const ox = Math.cos(offsetA) * offsetR;
+            const oz = Math.sin(offsetA) * offsetR;
+            const size = THREE.MathUtils.randFloat(0.35, 0.75);
+            const rock = new MyRock({ size: size, detail: 1 });
+            rock.position.set(ventPos.x + ox, 0.0, ventPos.z + oz);
+            rock.rotation.y = Math.random() * Math.PI * 2;
+            try { if (typeof rock.applyNoiseShader === 'function') rock.applyNoiseShader(); } catch (e) {}
+            rock.traverse((child)=>{ if(child.isMesh){ child.castShadow = true; child.receiveShadow = true; } });
+            this.rocksGroup.add(rock);
+        }
+        this.ventsGroup.add(this.hydroVent);
 
                 // Enable accelerated raycasting on Mesh objects (uses MeshBVH)
                 try {
@@ -588,45 +611,9 @@ class MyContents  {
                 if (this.flock) this.flock.setBVHHelperVisible(false, this.app.scene);
             }
 
-    spawnRandomBubble() {
-        // choose random x,z inside floor area (approx -8..8)
-        const area = 8;
-        const x = (Math.random() * 2 - 1) * area;
-        const z = (Math.random() * 2 - 1) * area;
-        const y = Math.random() * 0.6 + 0.05; // start a bit above ground
-
-        const basePos = new THREE.Vector3(x, y, z);
-        const speed = 0.3 + Math.random() * 0.7;   // 0.3 .. 1.0
-        const wobble = 0.02 + Math.random() * 0.12; // 0.02 .. 0.14
-        const maxY = 3.5 + Math.random() * 3.0;    // 3.5 .. 6.5
-
-        if (this.bubblePool.length < this.maxBubbles) {
-            const bubble = new MyBubble({
-                radius: 0.03 + Math.random() * 0.06,
-                speed: speed,
-                wobble: wobble,
-                basePos: basePos,
-                maxY: maxY
-            });
-            // ensure internal consistency
-            bubble.position.copy(basePos);
-            if (bubble.basePos) bubble.basePos.copy(basePos);
-            if (bubble._basePos) bubble._basePos = basePos.clone();
-
-            this.bubblePool.push(bubble);
-            this.bubblesGroup.add(bubble);
-        } else {
-            // reuse a random bubble from pool: reset it
-            const i = Math.floor(Math.random() * this.bubblePool.length);
-            const b = this.bubblePool[i];
-            b.reset(basePos, { speed: speed, wobble: wobble, maxY: maxY, phase: Math.random() * Math.PI * 2 });
-            // also ensure public basePos stays in sync
-            if (b.basePos) b.basePos.copy(basePos);
-            if (b._basePos) b._basePos.copy(basePos);
-            b.position.copy(basePos);
-            if (!b.parent) this.app.scene.add(b);
-        }
-    }
+    // spawnRandomBubble() {
+    //     // bubbles disabled
+    // }
 
     spawnRandomRock() {
         // choose random x,z inside floor area
@@ -801,6 +788,7 @@ class MyContents  {
         // compute delta once per frame for animated objects
         // when app.timePaused is true we pass delta = 0 so animations (bubbles, spawns, etc.) freeze
         const delta = (this.app && this.app.timePaused) ? 0 : this._clock.getDelta();
+        const elapsed = (this.app && this.app.timePaused) ? this._clock.elapsedTime : this._clock.elapsedTime;
 
         // update animated caustics texture for seafloor
         try {
@@ -837,34 +825,31 @@ class MyContents  {
             }
         } catch (e) {}
 
-        // update bubble animation for pool
-        const bubbleUpdateStart = now();
-        for (let i = 0; i < this.bubblePool.length; ++i) {
-            const b = this.bubblePool[i];
-            if (b) b.update(delta);
-        }
-        bubbleUpdateTime += now() - bubbleUpdateStart;
+        // bubbles disabled: skip pool updates and spawns
+        // const bubbleUpdateStart = now();
+        // for (let i = 0; i < this.bubblePool.length; ++i) {
+        //     const b = this.bubblePool[i];
+        //     if (b) b.update(delta);
+        // }
+        // bubbleUpdateTime += now() - bubbleUpdateStart;
 
-        // spawn new bubbles over time until pool full
-        const bubbleSpawnStart = now();
-        this._spawnTimer += delta;
-        if (this._spawnTimer >= this.spawnInterval) {
-            this._spawnTimer = 0;
-            if (this.bubblePool.length < this.maxBubbles) {
-                this.spawnRandomBubble();
-            } else {
-                // optionally respawn one randomly to keep variety
-                if (Math.random() < 0.25) this.spawnRandomBubble();
-            }
-        }
-        bubbleSpawnTime += now() - bubbleSpawnStart;
+        // const bubbleSpawnStart = now();
+        // this._spawnTimer += delta;
+        // if (this._spawnTimer >= this.spawnInterval) {
+        //     this._spawnTimer = 0;
+        //     if (this.bubblePool.length < this.maxBubbles) {
+        //         this.spawnRandomBubble();
+        //     } else {
+        //         if (Math.random() < 0.25) this.spawnRandomBubble();
+        //     }
+        // }
+        // bubbleSpawnTime += now() - bubbleSpawnStart;
 
-        // update legacy single bubble if present
-        const bubbleLegacyStart = now();
-        if (this.bubble) {
-            this.bubble.update(delta);
-        }
-        bubbleLegacyTime += now() - bubbleLegacyStart;
+        // const bubbleLegacyStart = now();
+        // if (this.bubble) {
+        //     this.bubble.update(delta);
+        // }
+        // bubbleLegacyTime += now() - bubbleLegacyStart;
 
         // Update flock (boids) if present. This replaces the previous per-fish cluster/path logic.
         const flockStart = now();
@@ -880,6 +865,11 @@ class MyContents  {
             
         }
         coralTime += now() - coralStart;
+
+        // update hydrothermal vent shader time
+        if (this.hydroVent) {
+            this.hydroVent.update(elapsed);
+        }
 
         // Update TV (antenna wobble animation)
         if (this.tv && typeof this.tv.update === 'function') {
