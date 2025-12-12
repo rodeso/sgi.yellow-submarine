@@ -58,6 +58,8 @@ class MyGuiInterface  {
                     ground.material.color.setStyle(seafloorGui.sandColor);
                     ground.material.roughness = seafloorGui.roughness;
                     ground.material.displacementScale = seafloorGui.displacementScale;
+                    // keep displacement centered so scaling up doesn't lift the floor
+                    ground.material.displacementBias = -0.5 * seafloorGui.displacementScale;
                     if (this.contents.sandTexture) {
                         this.contents.sandTexture.repeat.set(seafloorGui.sandRepeat, seafloorGui.sandRepeat);
                     }
@@ -75,8 +77,8 @@ class MyGuiInterface  {
         seafloorFolder.add(seafloorGui, 'sandRepeat', 1, 20, 0.5).name('Texture Repeat').onChange(seafloorGui.updateMaterial);
         seafloorFolder.add(seafloorGui, 'roughness', 0.0, 1.0, 0.05).name('Roughness').onChange(seafloorGui.updateMaterial);
         seafloorFolder.add(seafloorGui, 'normalScale', 0.0, 2.0, 0.1).name('Normal Map Scale').onChange(seafloorGui.updateMaterial);
-        seafloorFolder.add(seafloorGui, 'displacementScale', 0.0, 0.2, 0.01).name('Displacement Scale').onChange(seafloorGui.updateMaterial);
-        seafloorFolder.open();
+        seafloorFolder.add(seafloorGui, 'displacementScale', 0.0, 0.4, 0.2).name('Displacement Scale').onChange(seafloorGui.updateMaterial);
+        seafloorFolder.close();
 
         // Camera folder
         const cameraFolder = this.datgui.addFolder('Camera');
@@ -127,8 +129,8 @@ class MyGuiInterface  {
                 }
             });
         
-        dofFolder.close();
-        cameraFolder.close();
+        dofFolder.open();
+        cameraFolder.open();
 
         // Spot Light folder
         const sunLightFolder = this.datgui.addFolder('Spot Light');
@@ -342,7 +344,7 @@ class MyGuiInterface  {
         };
 
         rocksFolder.add(rocksGui, 'scale', 0.1, 3.0, 0.1).name('Rock Size').onChange(rocksGui.updateScale);
-        rocksFolder.add(rocksGui, 'count', 0, 200, 1).name('Rock Count').onChange(rocksGui.updateCount);
+        rocksFolder.add(rocksGui, 'count', 0, 100, 1).name('Rock Count').onChange(rocksGui.updateCount);
         rocksFolder.close();
 
     }
