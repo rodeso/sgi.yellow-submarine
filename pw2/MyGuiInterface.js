@@ -43,6 +43,11 @@ class MyGuiInterface  {
             this.contents.updateWireframe(value) 
         }).name("Wireframe On/Off");
         generalFolder.add(this.app, 'timePaused').name('Pause Time');
+        
+        // Add Bubble LOD status display
+        const bubbleLODController = generalFolder.add(this.contents, 'bubbleLODStatus').name('Bubble LOD').listen();
+        bubbleLODController.domElement.style.pointerEvents = 'none';
+        
         generalFolder.open();
 
         const seafloorFolder = this.datgui.addFolder('Seafloor');

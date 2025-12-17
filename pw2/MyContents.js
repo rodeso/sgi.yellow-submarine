@@ -8,6 +8,8 @@ import { MyFlock } from './MyFlock.js';
 import { MyStarfish } from './MyStarfish.js';
 import { MyTv } from './MyTv.js';
 import { MyVent } from './MyVent.js';
+import { MySandPuff } from './MySandPuff.js';
+import { MyMarineSnow } from './MyMarineSnow.js';
 
 /**
  *  This class contains the contents of our application
@@ -37,6 +39,16 @@ class MyContents  {
         this.fishGroup = new THREE.Group();
         this.bubblesGroup = new THREE.Group();
         this.ventsGroup = new THREE.Group();
+        this.sandPuffs = [];
+        this.maxSandPuffs = 12;
+
+        // Bubble LOD settings
+        this.bubbleLODDistance = 15.0;
+        this.bubbleLODEnabled = true;
+        this.bubbleLODStatus = 'OFF';
+
+        // Marine snow
+        this.marineSnow = null;
 
         // logging throttle for debug output (seconds)
         this._logTimer = 0;
@@ -73,6 +85,7 @@ class MyContents  {
         this.showCollisionSphere = false;
         this._collisionSphereHelper = null;
         this._obstacleHelpers = new Map(); // Map of obstacle mesh uuid -> helper sphere
+        this._tmpVec = new THREE.Vector3();
 
         // multiple bubbles (disabled)
         // this.bubblePool = [];           // array of MyBubble instances
@@ -225,6 +238,7 @@ class MyContents  {
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
         this.planeMesh.receiveShadow = true;
+        this.sandPuffFloorY = this.planeMesh.position.y;
 
         // expose ground reference for GUI controls
         this.ground = this.planeMesh;
@@ -287,7 +301,6 @@ class MyContents  {
             const rock = new MyRock({ size: size, detail: 1 });
             rock.position.set(ventPos.x + ox, 0.0, ventPos.z + oz);
             rock.rotation.y = Math.random() * Math.PI * 2;
-            try { if (typeof rock.applyNoiseShader === 'function') rock.applyNoiseShader(); } catch (e) {}
             rock.traverse((child)=>{ if(child.isMesh){ child.castShadow = true; child.receiveShadow = true; } });
             this.rocksGroup.add(rock);
         }
@@ -317,13 +330,22 @@ class MyContents  {
         });
         this.app.scene.add(this.submarine);
 
-        // Create two retro diving-helmet TVs with video texture at random positions
+        // Add marine snow (slow-falling organic particles)
+        this.marineSnow = new MyMarineSnow({ 
+            scene: this.app.scene,
+            areaSize: 20,
+            height: 12,
+            floorY: 0,
+            count: 800
+        });
+
+        // Create two retro diving-helmet TVs with video texture at non-overlapping positions
+        const tvPlaced = [];
+        const tvPos1 = this._findFreeTVPosition(7, 1.8, 50, tvPlaced);
+        tvPlaced.push(tvPos1.clone());
         this.tv = new MyTv({ scale: 1.0 });
-        const randomX1 = (Math.random() * 2 - 1) * 7;  // -7 to 7
-        const randomZ1 = (Math.random() * 2 - 1) * 7;  // -7 to 7
-        const randomRotation1 = Math.random() * Math.PI * 2;  // Random rotation
-        this.tv.position.set(randomX1, 0, randomZ1);
-        this.tv.rotation.y = randomRotation1;
+        this.tv.position.copy(tvPos1);
+        this.tv.rotation.y = Math.random() * Math.PI * 2;
         // Enable shadows on all TV meshes
         this.tv.traverse((child) => {
             if (child.isMesh) {
@@ -334,12 +356,10 @@ class MyContents  {
         this.app.scene.add(this.tv);
         
         // Second TV at random position
+        const tvPos2 = this._findFreeTVPosition(7, 1.8, 50, tvPlaced);
         this.tv2 = new MyTv({ scale: 1.0 });
-        const randomX2 = (Math.random() * 2 - 1) * 7;  // -7 to 7
-        const randomZ2 = (Math.random() * 2 - 1) * 7;  // -7 to 7
-        const randomRotation2 = Math.random() * Math.PI * 2;  // Random rotation
-        this.tv2.position.set(randomX2, 0, randomZ2);
-        this.tv2.rotation.y = randomRotation2;
+        this.tv2.position.copy(tvPos2);
+        this.tv2.rotation.y = Math.random() * Math.PI * 2;
         // Enable shadows on all TV meshes
         this.tv2.traverse((child) => {
             if (child.isMesh) {
@@ -880,14 +900,48 @@ class MyContents  {
         }
         coralTime += now() - coralStart;
 
-        // update hydrothermal vent shader time
+        // update hydrothermal vent shader time and LOD
         if (this.hydroVent) {
             this.hydroVent.update(elapsed);
+            
+            // Check distance for LOD
+            if (this.bubbleLODEnabled && this.app && this.app.camera) {
+                const ventWorldPos = new THREE.Vector3();
+                this.hydroVent.getWorldPosition(ventWorldPos);
+                const camPos = this.app.camera.position;
+                const dist = ventWorldPos.distanceTo(camPos);
+                
+                if (dist > this.bubbleLODDistance) {
+                    this.hydroVent.setLOD('low');
+                    this.bubbleLODStatus = 'ON (Low Detail)';
+                } else {
+                    this.hydroVent.setLOD('high');
+                    this.bubbleLODStatus = 'OFF (High Detail)';
+                }
+            } else {
+                this.hydroVent.setLOD('high');
+                this.bubbleLODStatus = 'OFF (High Detail)';
+            }
         }
 
         // Update TV (antenna wobble animation)
         if (this.tv && typeof this.tv.update === 'function') {
             this.tv.update(delta);
+        }
+
+
+        // Update marine snow
+        if (this.marineSnow) {
+            this.marineSnow.update(delta);
+        }
+        // Update transient sand puffs so seabed clicks feel reactive
+        for (let i = this.sandPuffs.length - 1; i >= 0; i--) {
+            const puff = this.sandPuffs[i];
+            if (puff) puff.update(delta);
+            if (!puff || puff.isFinished) {
+                if (puff) puff.dispose();
+                this.sandPuffs.splice(i, 1);
+            }
         }
 
         // Update submarine
@@ -1171,6 +1225,11 @@ class MyContents  {
         this.raycaster.setFromCamera(this.pointer, this.app.camera);
         const intersects = this.raycaster.intersectObjects(this.app.scene.children, true);
         if (intersects && intersects.length > 0) {
+            const firstHit = intersects[0];
+            if (firstHit && firstHit.object === this.planeMesh) {
+                this._spawnSandPuff(firstHit.point);
+            }
+
             let picked = intersects[0].object;
             
             // climb up to find a meaningful top-level object that is direct child of flock.group, fishGroup, coralsGroup, rocksGroup, bubblesGroup, starfishGroup or scene
@@ -1238,6 +1297,62 @@ class MyContents  {
         }
         
         this._selected = null;
+    }
+
+    _spawnSandPuff(point) {
+        if (!this.app || !this.app.scene) return;
+        const spawnPoint = point ? point.clone() : new THREE.Vector3();
+        const puff = new MySandPuff({
+            scene: this.app.scene,
+            position: spawnPoint,
+            floorY: this.sandPuffFloorY || 0
+        });
+        this.sandPuffs.push(puff);
+        if (this.sandPuffs.length > this.maxSandPuffs) {
+            const oldest = this.sandPuffs.shift();
+            if (oldest) oldest.dispose();
+        }
+    }
+
+    _findFreeTVPosition(range = 7, minDist = 1.6, maxAttempts = 40, extra = []) {
+        const candidates = [];
+        const pushPos = (obj) => {
+            if (!obj || !obj.getWorldPosition) return;
+            obj.getWorldPosition(this._tmpVec);
+            candidates.push(this._tmpVec.clone());
+        };
+        const pushGroupChildren = (group) => {
+            if (!group) return;
+            for (const c of group.children) {
+                if (c && c.getWorldPosition) {
+                    c.getWorldPosition(this._tmpVec);
+                    candidates.push(this._tmpVec.clone());
+                }
+            }
+        };
+
+        pushGroupChildren(this.rocksGroup);
+        pushGroupChildren(this.coralsGroup);
+        pushGroupChildren(this.starfishGroup);
+        pushGroupChildren(this.ventsGroup);
+        if (this.submarine) pushPos(this.submarine);
+        if (Array.isArray(extra)) {
+            for (const p of extra) {
+                if (p && p.isVector3) candidates.push(p.clone());
+            }
+        }
+
+        for (let i = 0; i < maxAttempts; i++) {
+            const x = (Math.random() * 2 - 1) * range;
+            const z = (Math.random() * 2 - 1) * range;
+            const candidate = new THREE.Vector3(x, 0, z);
+            let ok = true;
+            for (const pos of candidates) {
+                if (pos.distanceTo(candidate) < minDist) { ok = false; break; }
+            }
+            if (ok) return candidate;
+        }
+        return new THREE.Vector3((Math.random() * 2 - 1) * range * 0.5, 0, (Math.random() * 2 - 1) * range * 0.5);
     }
 
     // Procedurally generate a sand color/albedo texture with height-based gradient blending

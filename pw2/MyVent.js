@@ -5,8 +5,14 @@ export class MyVent extends THREE.Object3D {
         super();
 
         this.count = count;
+        this.originalCount = count;
         this.radius = radius;
         this.height = height;
+        this.currentLOD = 'high'; // 'high' or 'low'
+
+        const textureLoader = new THREE.TextureLoader();
+        const bubbleMap = textureLoader.load('textures/snowflake1.png');
+        bubbleMap.colorSpace = THREE.SRGBColorSpace;
 
         const geometry = new THREE.BufferGeometry();
 
@@ -78,8 +84,8 @@ export class MyVent extends THREE.Object3D {
                 p.z *= (1.0 + expand);
 
                 gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-                // size fades in and out with lifetime
-                float size = mix(0.0, 10.0, smoothstep(0.0, 0.18, phase)) * (1.0 - smoothstep(0.65, 1.0, phase));
+                // size fades in and out with lifetime - bigger for bubble appearance
+                float size = mix(0.0, 22.0, smoothstep(0.0, 0.18, phase)) * (1.0 - smoothstep(0.65, 1.0, phase));
                 gl_PointSize = size;
             }
         `;
@@ -88,15 +94,17 @@ export class MyVent extends THREE.Object3D {
             precision mediump float;
             uniform vec3 uColor;
             uniform float uAlpha;
+            uniform sampler2D uMap;
             void main() {
-                vec2 uv = gl_PointCoord * 2.0 - 1.0;
-                float d = dot(uv, uv);
-                float falloff = smoothstep(1.0, 0.0, d);
-                float edge = smoothstep(0.9, 1.0, d);
-                vec3 col = uColor;
-                float a = uAlpha * falloff * (1.0 - edge);
-                if (a < 0.01) discard;
-                gl_FragColor = vec4(col, a);
+                vec2 uv = gl_PointCoord;
+                vec4 tex = texture2D(uMap, uv);
+                // softly gate outside the sprite to avoid square artifacts
+                float mask = smoothstep(0.0, 1.0, tex.a);
+                vec2 cir = uv * 2.0 - 1.0;
+                float falloff = smoothstep(1.0, 0.0, dot(cir, cir));
+                float alpha = uAlpha * mask * falloff;
+                if (alpha < 0.01) discard;
+                gl_FragColor = vec4(uColor * tex.rgb, alpha);
             }
         `;
 
@@ -110,9 +118,10 @@ export class MyVent extends THREE.Object3D {
                 uTime: { value: 0 },
                 uHeight: { value: height },
                 uRiseSpeed: { value: 1.5 },
-                uTurbulence: { value: 0.35 },
-                uColor: { value: new THREE.Color(0.2, 0.25, 0.3) },
-                uAlpha: { value: 0.45 }
+                uTurbulence: { value: 0.15 },
+                uColor: { value: new THREE.Color(0.72, 0.85, 1.0) },
+                uAlpha: { value: 0.6 },
+                uMap: { value: bubbleMap }
             }
         });
 
@@ -129,5 +138,38 @@ export class MyVent extends THREE.Object3D {
     update(t) {
         const mat = this.points.material;
         mat.uniforms.uTime.value = t;
+    }
+
+    setLOD(level) {
+        if (this.currentLOD === level) return;
+        this.currentLOD = level;
+        
+        const newCount = level === 'high' ? this.originalCount : Math.floor(this.originalCount * 0.25);
+        if (newCount === this.count) return;
+        
+        this.count = newCount;
+        this._rebuildGeometry();
+    }
+
+    _rebuildGeometry() {
+        const geometry = new THREE.BufferGeometry();
+        const seeds = new Float32Array(this.count * 4);
+        for (let i = 0; i < this.count; i++) {
+            const r = Math.sqrt(Math.random()) * this.radius;
+            const a = Math.random() * Math.PI * 2;
+            const x = Math.cos(a) * r;
+            const z = Math.sin(a) * r;
+            const life = Math.random();
+            seeds[i * 4 + 0] = x;
+            seeds[i * 4 + 1] = z;
+            seeds[i * 4 + 2] = life;
+            seeds[i * 4 + 3] = Math.random();
+        }
+        geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 4));
+        const positions = new Float32Array(this.count * 3);
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        
+        if (this.points.geometry) this.points.geometry.dispose();
+        this.points.geometry = geometry;
     }
 }
