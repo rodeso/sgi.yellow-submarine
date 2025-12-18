@@ -99,18 +99,37 @@ class MyFish extends THREE.Object3D {
       }
     }
 
-    const material = new THREE.MeshStandardMaterial({
-      color: this.color,
-      metalness: 0.1,
-      roughness: 0.6,
-      flatShading: true,
-      side: THREE.DoubleSide,
-      map: scalesTex
-    });
+    // Initialize shared materials if needed
+    if (!MyFish._sharedSkinnedMat) {
+        MyFish._sharedSkinnedMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff, // White base color for vertex colors
+            metalness: 0.1,
+            roughness: 0.6,
+            flatShading: true,
+            side: THREE.DoubleSide,
+            map: scalesTex,
+            vertexColors: true,
+            skinning: true
+        });
+    }
+    if (!MyFish._sharedStaticMat) {
+        MyFish._sharedStaticMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            metalness: 0.1,
+            roughness: 0.6,
+            flatShading: true,
+            side: THREE.DoubleSide,
+            map: scalesTex,
+            vertexColors: true
+        });
+    }
+
+    const skinnedMat = MyFish._sharedSkinnedMat;
+    const material = MyFish._sharedStaticMat;
 
   // Create mesh instances for LOD levels (share material)
   // For the full mesh we create a skinned mesh so the tail can animate via bones.
-  const fullGeom = this.createFullGeometry();
+  const fullGeom = this.createFullGeometry(this.color);
   // build BVH for the geometry so raycasts can be accelerated
   try {
     fullGeom.boundsTree = new MeshBVH(fullGeom);
@@ -152,9 +171,9 @@ class MyFish extends THREE.Object3D {
   fullGeom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
   fullGeom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
 
-  // Skinned material
-  const skinnedMat = material.clone();
-  skinnedMat.skinning = true;
+  // Skinned material (already initialized as shared)
+  // const skinnedMat = material.clone();
+  // skinnedMat.skinning = true;
 
   // Create bones chain positioned along boneXs. Bones are set with relative offsets.
   const bones = [];
@@ -175,7 +194,7 @@ class MyFish extends THREE.Object3D {
   // Optional skeleton helper (useful for debugging)
   this._skeletonHelper = null;
 
-  this._lowMesh = new THREE.Mesh(this.createLowPolyGeometry(), material);
+  this._lowMesh = new THREE.Mesh(this.createLowPolyGeometry(this.color), material);
   // also build BVH for low poly geometry
   try {
     this._lowMesh.geometry.boundsTree = new MeshBVH(this._lowMesh.geometry);
@@ -205,7 +224,7 @@ class MyFish extends THREE.Object3D {
   }
 
   // Build and return a low-poly BufferGeometry (6 vertices)
-  createLowPolyGeometry() {
+  createLowPolyGeometry(color) {
     const noseX = this.bodyLength;
     const tailX = -this.bodyLength * 1.3;
     const tailFinX = tailX - this.tailLength * 0.3;
@@ -226,6 +245,17 @@ class MyFish extends THREE.Object3D {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(indices);
+
+    // Add vertex colors if provided
+    if (color) {
+        const colors = [];
+        const r = color.r, g = color.g, b = color.b;
+        for (let i = 0; i < positions.length / 3; i++) {
+            colors.push(r, g, b);
+        }
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    }
+
     // compute simple planar UVs based on X/Z extents
     try {
       const pos = positions;
@@ -249,7 +279,7 @@ class MyFish extends THREE.Object3D {
   }
 
   // Build and return the full BufferGeometry (8 vertices)
-  createFullGeometry() {
+  createFullGeometry(color) {
     const noseX = this.bodyLength;
     const bodyX = 0;
     const tailX = -this.bodyLength * 1.3;
@@ -279,6 +309,17 @@ class MyFish extends THREE.Object3D {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(indices);
+
+    // Add vertex colors if provided
+    if (color) {
+        const colors = [];
+        const r = color.r, g = color.g, b = color.b;
+        for (let i = 0; i < positions.length / 3; i++) {
+            colors.push(r, g, b);
+        }
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    }
+
     // compute simple planar UVs based on X/Z extents so scales texture maps reasonably
     try {
       const pos = positions;

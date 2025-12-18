@@ -265,23 +265,45 @@ export class MyCoral extends THREE.Group {
                 normAttr.needsUpdate = true;
             }
         } catch (e) {}
-        const branchMat = new THREE.MeshStandardMaterial({
-            color: hexColor,
-            metalness: 0.1,
-            roughness: 0.8,
-            side: THREE.DoubleSide
-        });
+        // Initialize shared material if needed
+        if (!MyCoral._sharedBranchMat) {
+            MyCoral._sharedBranchMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff, // White to allow vertex colors to tint
+                metalness: 0.1,
+                roughness: 0.8,
+                side: THREE.DoubleSide,
+                vertexColors: true
+            });
+        }
+
+        const branchMat = MyCoral._sharedBranchMat;
+
         // if a texture was provided via options, use it as map / bump / displacement
+        // Note: This assumes all corals use the SAME texture. If they differ, we can't share the material easily.
         if (this.userData && this.userData.texture) {
             try {
-                branchMat.map = this.userData.texture;
-                branchMat.bumpMap = this.userData.texture;
-                branchMat.displacementMap = this.userData.texture;
-                branchMat.displacementScale = 0.04;
-                branchMat.bumpScale = 0.02;
-                branchMat.needsUpdate = true;
+                if (branchMat.map !== this.userData.texture) {
+                    branchMat.map = this.userData.texture;
+                    branchMat.bumpMap = this.userData.texture;
+                    branchMat.displacementMap = this.userData.texture;
+                    branchMat.displacementScale = 0.04;
+                    branchMat.bumpScale = 0.02;
+                    branchMat.needsUpdate = true;
+                }
             } catch (e) {}
         }
+
+        // Add vertex colors to geometry
+        const colorObj = new THREE.Color(hexColor);
+        const count = branchGeo.attributes.position.count;
+        const colors = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+            colors[i * 3] = colorObj.r;
+            colors[i * 3 + 1] = colorObj.g;
+            colors[i * 3 + 2] = colorObj.b;
+        }
+        branchGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
         const branchInst = new THREE.InstancedMesh(branchGeo, branchMat, Math.max(1, branchMatrices.length));
         branchInst.name = 'branches';
         for (let i = 0; i < branchMatrices.length; i++) {
@@ -406,20 +428,40 @@ export class MyCoral extends THREE.Group {
             }
         } catch (e) {}
         
-        const cylinderMat = new THREE.MeshStandardMaterial({
-            color: hexColor,
-            metalness: 0.1,
-            roughness: 0.8,
-            side: THREE.DoubleSide
-        });
+        // Initialize shared material if needed
+        if (!MyCoral._sharedCylinderMat) {
+            MyCoral._sharedCylinderMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                metalness: 0.1,
+                roughness: 0.8,
+                side: THREE.DoubleSide,
+                vertexColors: true
+            });
+        }
+        
+        const cylinderMat = MyCoral._sharedCylinderMat;
+
         if (this.userData && this.userData.texture) {
             try {
-                cylinderMat.map = this.userData.texture;
-                cylinderMat.displacementMap = this.userData.texture;
-                cylinderMat.displacementScale = 0.06;
-                cylinderMat.needsUpdate = true;
+                if (cylinderMat.map !== this.userData.texture) {
+                    cylinderMat.map = this.userData.texture;
+                    cylinderMat.displacementMap = this.userData.texture;
+                    cylinderMat.displacementScale = 0.06;
+                    cylinderMat.needsUpdate = true;
+                }
             } catch (e) {}
         }
+
+        // Add vertex colors
+        const colorObj = new THREE.Color(hexColor);
+        const count = cylinderGeo.attributes.position.count;
+        const colors = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+            colors[i * 3] = colorObj.r;
+            colors[i * 3 + 1] = colorObj.g;
+            colors[i * 3 + 2] = colorObj.b;
+        }
+        cylinderGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         
         const cylinderMesh = new THREE.Mesh(cylinderGeo, cylinderMat);
         group.add(cylinderMesh);
