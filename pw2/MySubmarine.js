@@ -23,6 +23,11 @@ class MySubmarine extends THREE.Object3D {
         // Create the main body (horizontal capsule)
         const bodyGeometry = new THREE.CapsuleGeometry(this.bodyRadius, this.bodyLength, 16, 32);
         bodyGeometry.rotateZ(Math.PI / 2); // Make it horizontal
+        
+        // Create a low-poly collision proxy (much faster for BVH queries)
+        this.collisionGeometry = new THREE.CapsuleGeometry(this.bodyRadius, this.bodyLength, 4, 4);
+        this.collisionGeometry.rotateZ(Math.PI / 2);
+        
         const bodyMaterial = new THREE.MeshPhongMaterial({ 
             color: 0xFFFF00,
             specular: 0x111111,

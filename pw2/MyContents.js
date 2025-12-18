@@ -111,6 +111,10 @@ class MyContents  {
         this._collisionSphereHelper = null;
         this._obstacleHelpers = new Map(); // Map of obstacle mesh uuid -> helper sphere
         this._tmpVec = new THREE.Vector3();
+        this._tmpVec2 = new THREE.Vector3();
+        this._tmpVec3 = new THREE.Vector3();
+        this._tmpMat = new THREE.Matrix4();
+        this._subWorldVertices = []; // Reusable array for collision vertices
 
         // multiple bubbles (disabled)
         // this.bubblePool = [];           // array of MyBubble instances
@@ -1265,35 +1269,50 @@ class MyContents  {
                 addMeshesFromGroup(this.coralsGroup);
                 addMeshesFromGroup(this.rocksGroup);
                 addMeshesFromGroup(this.terrainGroup);
+                // Only add the TV's merged body (and screen) to collision candidates.
+                // MyTv merges many small parts into `bodyMesh` and keeps `screen` separate.
                 if (this.tv) {
-                    if (this.tv.base && this.tv.base.geometry.boundsTree) candidateMeshes.push(this.tv.base);
-                    if (this.tv.head && this.tv.head.geometry.boundsTree) candidateMeshes.push(this.tv.head);
+                    if (this.tv.bodyMesh && this.tv.bodyMesh.geometry && this.tv.bodyMesh.geometry.boundsTree) candidateMeshes.push(this.tv.bodyMesh);
+                    if (this.tv.screen && this.tv.screen.geometry && this.tv.screen.geometry.boundsTree) candidateMeshes.push(this.tv.screen);
                 }
                 if (this.tv2) {
-                    if (this.tv2.base && this.tv2.base.geometry.boundsTree) candidateMeshes.push(this.tv2.base);
-                    if (this.tv2.head && this.tv2.head.geometry.boundsTree) candidateMeshes.push(this.tv2.head);
+                    if (this.tv2.bodyMesh && this.tv2.bodyMesh.geometry && this.tv2.bodyMesh.geometry.boundsTree) candidateMeshes.push(this.tv2.bodyMesh);
+                    if (this.tv2.screen && this.tv2.screen.geometry && this.tv2.screen.geometry.boundsTree) candidateMeshes.push(this.tv2.screen);
                 }
                 if (this.planeMesh && this.planeMesh.geometry && this.planeMesh.geometry.boundsTree) {
                     if (!candidateMeshes.includes(this.planeMesh)) {
                         if (subWorldPos.y < 10.0) candidateMeshes.push(this.planeMesh);
                     }
                 }
+                // Perform Mesh-to-Mesh collision check
+                const collisionGeom = sub.collisionGeometry || collisionMesh.geometry;
+                const posAttr = collisionGeom.getAttribute('position');
+                
+                // Pre-calculate world vertices for the submarine once (reuse array)
+                if (this._subWorldVertices.length !== posAttr.count) {
+                    this._subWorldVertices = Array.from({ length: posAttr.count }, () => new THREE.Vector3());
+                }
+                
+                for (let i = 0; i < posAttr.count; i++) {
+                    this._subWorldVertices[i].fromBufferAttribute(posAttr, i);
+                    this._subWorldVertices[i].applyMatrix4(subMatrix);
+                }
+
                 let totalPush = new THREE.Vector3();
                 let count = 0;
+                const localVertex = this._tmpVec;
+                const inverseOtherMatrix = this._tmpMat;
+
                 for (const otherMesh of candidateMeshes) {
-                    const otherMatrix = otherMesh.matrixWorld;
-                    const inverseOtherMatrix = new THREE.Matrix4().copy(otherMatrix).invert();
-                    const posAttr = collisionMesh.geometry.getAttribute('position');
-                    const vertex = new THREE.Vector3();
-                    const localVertex = new THREE.Vector3();
-                    for (let i = 0; i < posAttr.count; i+=8) { 
-                        vertex.fromBufferAttribute(posAttr, i);
-                        vertex.applyMatrix4(subMatrix);
-                        localVertex.copy(vertex).applyMatrix4(inverseOtherMatrix);
+                    inverseOtherMatrix.copy(otherMesh.matrixWorld).invert();
+                    
+                    for (const worldV of this._subWorldVertices) {
+                        localVertex.copy(worldV).applyMatrix4(inverseOtherMatrix);
+                        
                         const hit = otherMesh.geometry.boundsTree.closestPointToPoint(localVertex, otherMesh.geometry, 0.2);
                         if (hit && hit.distance < 0.2) {
-                            const hitPointWorld = hit.point.clone().applyMatrix4(otherMesh.matrixWorld);
-                            const normalWorld = vertex.clone().sub(hitPointWorld).normalize();
+                            const hitPointWorld = this._tmpVec2.copy(hit.point).applyMatrix4(otherMesh.matrixWorld);
+                            const normalWorld = this._tmpVec3.copy(worldV).sub(hitPointWorld).normalize();
                             const penetration = 0.2 - hit.distance;
                             totalPush.add(normalWorld.multiplyScalar(penetration));
                             count++;
