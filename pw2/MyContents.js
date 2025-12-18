@@ -179,16 +179,20 @@ class MyContents  {
                 this.tvVideoTexture = new THREE.VideoTexture(this.tvVideoElement);
                 this.tvVideoTexture.minFilter = THREE.LinearFilter;
                 this.tvVideoTexture.magFilter = THREE.LinearFilter;
-                this.tvVideoTexture.format = THREE.RGBFormat;
-                this.tvVideoTexture.generateMipmaps = false;
+                this.tvVideoTexture.format = THREE.RGBAFormat;
+                this.tvVideoTexture.colorSpace = THREE.SRGBColorSpace;
+                
+                // If TVs are already created, apply texture immediately
+                if (this.tv) this.tv.setVideoTexture(this.tvVideoTexture);
+                if (this.tv2) this.tv2.setVideoTexture(this.tvVideoTexture);
+                
+                // Ensure video plays
+                this.tvVideoElement.play().catch(e => console.warn("Video autoplay blocked:", e));
             } catch (e) {
-                // ignore video texture creation errors
+                console.error("Error creating video texture:", e);
             }
         });
-        // Start video playback (may be blocked until user interaction)
-        this.tvVideoElement.play().catch(() => {
-            console.log('Video autoplay blocked; user interaction required.');
-        });
+
 
         // create animated caustics texture
         this._causticCanvas = document.createElement('canvas');
