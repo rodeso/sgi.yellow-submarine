@@ -110,15 +110,24 @@ class MyGuiInterface  {
         const dofFolder = cameraFolder.addFolder('Depth of Field (Free-Fly only)');
         dofFolder.add(this.app, 'dofEnabled').name('Enable DOF');
         
-        dofFolder.add(this.app.bokehParams, 'focus', 0.1, 100.0, 0.1)
+        dofFolder.add(this.app.bokehParams, 'focus', 0.1, 10.0, 0.1)
             .name('Focus Distance')
             .onChange((value) => {
                 if (this.app.bokehPass) {
                     this.app.bokehPass.uniforms['focus'].value = value;
                 }
             });
+
+        // Focus range (half-width) around the focus distance where blur is reduced
+        dofFolder.add(this.app.bokehParams, 'focusRange', 0.0, 10.0, 0.1)
+            .name('Focus Range')
+            .onChange((value) => {
+                if (this.app.bokehPass) {
+                    this.app.bokehPass.uniforms['focusRange'].value = value;
+                }
+            });
         
-        dofFolder.add(this.app.bokehParams, 'aperture', 0, 10, 0.1)
+        dofFolder.add(this.app.bokehParams, 'aperture', 0, 3, 0.1)
             .name('Aperture')
             .onChange((value) => {
                 if (this.app.bokehPass) {

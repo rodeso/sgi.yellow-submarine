@@ -43,8 +43,9 @@ class MyApp  {
         this.bokehPass = null
         this.dofEnabled = false
         this.bokehParams = {
-            focus: 10.0,
-            aperture: 3,
+            focus: 4.5,
+            aperture: 0.025,
+            focusRange: 1.5,
             maxblur: 0.002
         }
         this._renderPerf = {
@@ -182,6 +183,7 @@ class MyApp  {
         this.bokehPass = new BokehPass(this.scene, this.activeCamera, {
             focus: this.bokehParams.focus,
             aperture: this.bokehParams.aperture,
+            focusRange: this.bokehParams.focusRange,
             maxblur: this.bokehParams.maxblur,
             width: window.innerWidth,
             height: window.innerHeight
