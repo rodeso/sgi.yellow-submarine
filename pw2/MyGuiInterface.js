@@ -319,9 +319,7 @@ class MyGuiInterface  {
             console.log('Collisions:', v);
         });
 
-        bvHFolder.add(this.contents, 'showCollisionSphere').name('Show Collision Sphere').onChange((v) => {
-            this.contents.showCollisionSphere = v;
-        });
+        // removed: Show Collision Sphere control (not needed by default)
 
         bvHFolder.add(this.contents, 'showBVHHelper').name('Show All BVH Helpers').onChange((v) => {
             this.contents.toggleAllBVHHelpers(v);

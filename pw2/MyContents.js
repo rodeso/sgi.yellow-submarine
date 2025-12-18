@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MeshBVH, acceleratedRaycast, MeshBVHHelper } from '../lib/three-mesh-bvh/index.module.js';
+import { MeshBVH, acceleratedRaycast, MeshBVHHelper, SAH } from '../lib/three-mesh-bvh/index.module.js';
 import { MyRock } from './MyRock.js';
 // import { MyBubble } from './MyBubble.js'; // bubbles disabled
 import { MyCoral } from './MyCoral.js';
@@ -22,10 +22,11 @@ class MyContents  {
     */ 
     constructor(app) {
         this.app = app
-        this.wireframe = false
-        this.enableBVH = false;
-        this.showBVHHelper = false;
-        this.enableCollisions = false;
+    this.wireframe = false
+    // Enable BVH acceleration and collisions by default
+    this.enableBVH = true;
+    this.showBVHHelper = false;
+    this.enableCollisions = true;
 
         // obstacle list for simple collision detection
         this._obstacles = [];
@@ -57,13 +58,14 @@ class MyContents  {
         this._lastLogTime = (typeof performance !== 'undefined') ? performance.now() : Date.now();
         this._perfSamples = {
             frame: 0,
-            bubbleUpdate: 0,
-            bubbleSpawn: 0,
-            bubbleLegacy: 0,
+            caustics: 0,
             flock: 0,
             coral: 0,
+            vent: 0,
+            marineSnow: 0,
             submarine: 0,
             submarineCollision: 0,
+            instancedCoral: 0,
             total: 0
         };
 
@@ -76,9 +78,32 @@ class MyContents  {
         this._selected = null;
         // storage for BVH helpers (mesh.uuid -> { mesh, helper })
         this._bvhHelpers = new Map();
-        // BVH build options (smaller leaves -> more detailed boxes)
-        // Tune `maxLeafTris` smaller to get more, smaller BVH nodes.
-        this.bvhOptions = { maxLeafTris: 8 };
+    // BVH build options (smaller leaves -> more detailed boxes)
+    // Use a balanced maxLeafTris. 10-20 is usually a good sweet spot for performance vs memory.
+    // SAH (Surface Area Heuristic) produces a much more optimized tree for queries.
+    this.bvhOptions = { maxLeafTris: 15, strategy: SAH };
+        
+        // Helper: choose BVH build options per-mesh based on triangle count.
+        // For many tiny meshes (rivets, small rocks), use larger leaf tris to reduce BVH node count.
+        // For large, detailed meshes (terrain), use moderate leaf sizes for fast queries.
+        this._getBVHOptionsForMesh = (mesh) => {
+            try {
+                if (!mesh || !mesh.geometry) return this.bvhOptions;
+                const geom = mesh.geometry;
+                const posAttr = geom.getAttribute && geom.getAttribute('position');
+                let triCount = 0;
+                if (geom.index && geom.index.count) triCount = geom.index.count / 3;
+                else if (posAttr) triCount = posAttr.count / 3;
+                else triCount = 0;
+
+                // Heuristics (tuneable): 
+                if (triCount > 0 && triCount < 200) return { maxLeafTris: 64, strategy: SAH };
+                if (triCount >= 200 && triCount < 1000) return { maxLeafTris: 32, strategy: SAH };
+                return { maxLeafTris: 15, strategy: SAH };
+            } catch (e) {
+                return this.bvhOptions;
+            }
+        };
         this._lastCollisionLog = 0;
 
         // Collision sphere visualization
@@ -468,6 +493,15 @@ class MyContents  {
         // add plane to terrain group so it's organized
         this.terrainGroup.add(this.planeMesh);
         
+        // Force BVH generation for the plane immediately so it's ready for collisions
+        // (Even if global BVH is off, we want the floor to be solid)
+        try {
+            const opts = this._getBVHOptionsForMesh(this.planeMesh) || this.bvhOptions;
+            this.planeMesh.geometry.boundsTree = new MeshBVH(this.planeMesh.geometry, opts);
+        } catch (e) {
+            console.warn("Failed to build BVH for plane:", e);
+        }
+        
         this.app.scene.add(this.terrainGroup);
 
         // add starfish group to scene
@@ -616,24 +650,54 @@ class MyContents  {
         this.buildObstacleList();
 
         // Build BVH for static geometries (submarine, corals and rocks) so picking is accelerated
-        try {
-            if (this.submarine) {
-                this.submarine.traverse(obj => {
+            try {
+                if (this.submarine) {
+                    this.submarine.traverse(obj => {
+                        if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
+                            try {
+                                const opts = this._getBVHOptionsForMesh(obj) || this.bvhOptions;
+                                obj.geometry.boundsTree = new MeshBVH(obj.geometry, opts);
+                            } catch (e) { /* ignore */ }
+                        }
+                    });
+                }
+                this.coralsGroup.traverse(obj => {
                     if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
-                        try { obj.geometry.boundsTree = new MeshBVH(obj.geometry, this.bvhOptions); } catch (e) { /* ignore */ }
+                        try {
+                            const opts = this._getBVHOptionsForMesh(obj) || this.bvhOptions;
+                            obj.geometry.boundsTree = new MeshBVH(obj.geometry, opts);
+                        } catch (e) { /* ignore */ }
+                    }
+                });
+                this.rocksGroup.traverse(obj => {
+                    if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
+                        try {
+                            const opts = this._getBVHOptionsForMesh(obj) || this.bvhOptions;
+                            obj.geometry.boundsTree = new MeshBVH(obj.geometry, opts);
+                        } catch (e) { /* ignore */ }
+                    }   
+                });
+            // Generate BVH for TVs
+            if (this.tv) {
+                this.tv.traverse(obj => {
+                    if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
+                        try {
+                            const opts = this._getBVHOptionsForMesh(obj) || this.bvhOptions;
+                            obj.geometry.boundsTree = new MeshBVH(obj.geometry, opts);
+                        } catch (e) { /* ignore */ }
                     }
                 });
             }
-            this.coralsGroup.traverse(obj => {
-                if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
-                    try { obj.geometry.boundsTree = new MeshBVH(obj.geometry, this.bvhOptions); } catch (e) { /* ignore */ }
-                }
-            });
-            this.rocksGroup.traverse(obj => {
-                if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
-                    try { obj.geometry.boundsTree = new MeshBVH(obj.geometry, this.bvhOptions); } catch (e) { /* ignore */ }
-                }   
-            });
+            if (this.tv2) {
+                this.tv2.traverse(obj => {
+                    if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
+                        try {
+                            const opts = this._getBVHOptionsForMesh(obj) || this.bvhOptions;
+                            obj.geometry.boundsTree = new MeshBVH(obj.geometry, opts);
+                        } catch (e) { /* ignore */ }
+                    }
+                });
+            }
         } catch (e) { /* ignore */ }
 
         // Configure texture filtering / anisotropy now that renderer exists
@@ -796,7 +860,8 @@ class MyContents  {
                     if (!geom) return;
                     try {
                         if (forceRebuild || !geom.boundsTree) {
-                            geom.boundsTree = new MeshBVH(geom, this.bvhOptions);
+                            const opts = this._getBVHOptionsForMesh(obj) || this.bvhOptions;
+                            geom.boundsTree = new MeshBVH(geom, opts);
                         }
                     } catch (e) {
                         // ignore BVH build failures per mesh
@@ -805,7 +870,8 @@ class MyContents  {
                     // create helper if not present; store both mesh and helper for collision queries
                     if (!this._bvhHelpers.has(obj.uuid)) {
                         try {
-                            const helper = new MeshBVHHelper(obj, 10);
+                            // Use a lower depth (e.g. 7) for the helper to show fewer, larger boxes
+                            const helper = new MeshBVHHelper(obj, 7);
                             helper.visible = this.showBVHHelper;
                             this._bvhHelpers.set(obj.uuid, { mesh: obj, helper: helper });
                             scene.add(helper);
@@ -891,6 +957,13 @@ class MyContents  {
             if (child.isMesh) {
                 child.castShadow = true;
                 child.receiveShadow = true;
+                // Build BVH immediately so it's collidable
+                if (child.geometry && !child.geometry.boundsTree) {
+                    try {
+                        const opts = this._getBVHOptionsForMesh(child) || this.bvhOptions;
+                        child.geometry.boundsTree = new MeshBVH(child.geometry, opts);
+                    } catch (e) { /* ignore */ }
+                }
             }
         });
         
@@ -945,6 +1018,13 @@ class MyContents  {
             if (child.isMesh) {
                 child.castShadow = true;
                 child.receiveShadow = true;
+                // Build BVH immediately so it's collidable
+                if (child.geometry && !child.geometry.boundsTree) {
+                    try {
+                        const opts = this._getBVHOptionsForMesh(child) || this.bvhOptions;
+                        child.geometry.boundsTree = new MeshBVH(child.geometry, opts);
+                    } catch (e) { /* ignore */ }
+                }
             }
         });
         this.coralsGroup.add(coral);
@@ -1044,19 +1124,20 @@ class MyContents  {
     update() {
         const now = () => (typeof performance !== 'undefined') ? performance.now() : Date.now();
         const frameStart = now();
-        let bubbleUpdateTime = 0;
-        let bubbleSpawnTime = 0;
-        let bubbleLegacyTime = 0;
+        let causticsTime = 0;
         let flockTime = 0;
         let coralTime = 0;
+        let ventTime = 0;
+        let marineSnowTime = 0;
         let submarineTime = 0;
         let submarineCollisionTime = 0;
-        // compute delta once per frame for animated objects
-        // when app.timePaused is true we pass delta = 0 so animations (bubbles, spawns, etc.) freeze
+        let instancedCoralTime = 0;
+
         const delta = (this.app && this.app.timePaused) ? 0 : this._clock.getDelta();
         const elapsed = (this.app && this.app.timePaused) ? this._clock.elapsedTime : this._clock.elapsedTime;
 
         // update animated caustics texture for seafloor (throttled)
+        const causticsStart = now();
         try {
             if (this._causticCtx && this.causticsTexture) {
                 const nowMs = (typeof performance !== 'undefined') ? performance.now() : Date.now();
@@ -1066,10 +1147,8 @@ class MyContents  {
                     const w = this._causticCanvas.width;
                     const h = this._causticCanvas.height;
                     const ctx = this._causticCtx;
-                    // clear with dark base
                     ctx.fillStyle = '#111111';
                     ctx.fillRect(0, 0, w, h);
-                    // draw caustic-like ripples using moving sine waves
                     for (let i = 0; i < 8; i++) {
                         ctx.strokeStyle = `rgba(200,220,255,${0.15 + (i % 3) * 0.08})`;
                         ctx.lineWidth = 2 + (i % 3);
@@ -1081,7 +1160,6 @@ class MyContents  {
                         }
                         ctx.stroke();
                     }
-                    // add some moving circles for caustic shimmer
                     for (let i = 0; i < 4; i++) {
                         const cx = (Math.sin(t * (0.6 + i * 0.15)) * 0.5 + 0.5) * w;
                         const cy = (Math.cos(t * (0.5 + i * 0.12)) * 0.5 + 0.5) * h;
@@ -1095,59 +1173,27 @@ class MyContents  {
                 }
             }
         } catch (e) {}
+        causticsTime = now() - causticsStart;
 
-        // bubbles disabled: skip pool updates and spawns
-        // const bubbleUpdateStart = now();
-        // for (let i = 0; i < this.bubblePool.length; ++i) {
-        //     const b = this.bubblePool[i];
-        //     if (b) b.update(delta);
-        // }
-        // bubbleUpdateTime += now() - bubbleUpdateStart;
-
-        // const bubbleSpawnStart = now();
-        // this._spawnTimer += delta;
-        // if (this._spawnTimer >= this.spawnInterval) {
-        //     this._spawnTimer = 0;
-        //     if (this.bubblePool.length < this.maxBubbles) {
-        //         this.spawnRandomBubble();
-        //     } else {
-        //         if (Math.random() < 0.25) this.spawnRandomBubble();
-        //     }
-        // }
-        // bubbleSpawnTime += now() - bubbleSpawnStart;
-
-        // const bubbleLegacyStart = now();
-        // if (this.bubble) {
-        //     this.bubble.update(delta);
-        // }
-        // bubbleLegacyTime += now() - bubbleLegacyStart;
-
-        // Update flock (boids) if present. This replaces the previous per-fish cluster/path logic.
         const flockStart = now();
-        if (this.flock) {
-            this.flock.update(delta);
-        }
-        flockTime += now() - flockStart;
+        if (this.flock) this.flock.update(delta);
+        flockTime = now() - flockStart;
 
         const coralStart = now();
         for (let i = 0; i < this.coralPool.length; ++i) {
             const c = this.coralPool[i];
             if (c) c.update(delta);
-            
         }
-        coralTime += now() - coralStart;
+        coralTime = now() - coralStart;
 
-        // update hydrothermal vent shader time and LOD
+        const ventStart = now();
         if (this.hydroVent) {
             this.hydroVent.update(elapsed);
-            
-            // Check distance for LOD
             if (this.bubbleLODEnabled && this.app && this.app.camera) {
                 const ventWorldPos = new THREE.Vector3();
                 this.hydroVent.getWorldPosition(ventWorldPos);
                 const camPos = this.app.camera.position;
                 const dist = ventWorldPos.distanceTo(camPos);
-                
                 if (dist > this.bubbleLODDistance) {
                     this.hydroVent.setLOD('low');
                     this.bubbleLODStatus = 'ON (Low Detail)';
@@ -1160,18 +1206,11 @@ class MyContents  {
                 this.bubbleLODStatus = 'OFF (High Detail)';
             }
         }
+        if (this.tv && typeof this.tv.update === 'function') this.tv.update(delta);
+        ventTime = now() - ventStart;
 
-        // Update TV (antenna wobble animation)
-        if (this.tv && typeof this.tv.update === 'function') {
-            this.tv.update(delta);
-        }
-
-
-        // Update marine snow
-        if (this.marineSnow) {
-            this.marineSnow.update(delta);
-        }
-        // Update transient sand puffs so seabed clicks feel reactive
+        const marineSnowStart = now();
+        if (this.marineSnow) this.marineSnow.update(delta);
         for (let i = this.sandPuffs.length - 1; i >= 0; i--) {
             const puff = this.sandPuffs[i];
             if (puff) puff.update(delta);
@@ -1180,281 +1219,145 @@ class MyContents  {
                 this.sandPuffs.splice(i, 1);
             }
         }
+        marineSnowTime = now() - marineSnowStart;
 
-        // Update submarine
         const submarineStart = now();
         if (this.submarine) {
             this.submarine.handleKeyboard(this.keysPressed);
             this.submarine.update(delta);
         }
-        submarineTime += now() - submarineStart;
+        submarineTime = now() - submarineStart;
 
-        // Submarine vs scene collisions: simple sphere-based approach
         const submarineCollisionStart = now();
         if (this.submarine && this.enableCollisions) {
             try {
                 const sub = this.submarine;
-                // Use only the submarine body for collision detection
                 const collisionMesh = sub.body || sub;
-                
-                // Get bounding box in local space to preserve shape
-                const localBox = new THREE.Box3().setFromBufferAttribute(collisionMesh.geometry.getAttribute('position'));
-                const size = new THREE.Vector3();
-                localBox.getSize(size);
-                
-                // Create ellipsoid dimensions (squashed sphere)
-                const ellipsoidScale = new THREE.Vector3(
-                    size.x * 0.5,  // width
-                    size.y * 0.5,  // height
-                    size.z * 0.5   // length
-                );
-                
-                // Get submarine position and rotation
-                const subPosition = new THREE.Vector3();
-                sub.getWorldPosition(subPosition);
-                const subRotation = new THREE.Quaternion();
-                sub.getWorldQuaternion(subRotation);
-                
-                // Use ellipsoid collision by sampling multiple points
-                const collisionMultiplier = 1.2;
-                const ellipsoidRadii = new THREE.Vector3(
-                    ellipsoidScale.x * collisionMultiplier,
-                    ellipsoidScale.y * collisionMultiplier,
-                    ellipsoidScale.z * collisionMultiplier
-                );
-                
-                if (!localBox.isEmpty()) {
-                    
-                    // Collect scene meshes with BVH trees
-                    const candidateMeshes = [];
-                    const addMeshesFromGroup = (group) => {
-                        if (!group) return;
-                        group.traverse((m) => {
-                            if (m && m.isMesh && m.geometry && m.geometry.boundsTree) {
-                                candidateMeshes.push(m);
+                if (!collisionMesh.geometry.boundsTree) {
+                    const opts = this._getBVHOptionsForMesh(collisionMesh) || this.bvhOptions;
+                    collisionMesh.geometry.boundsTree = new MeshBVH(collisionMesh.geometry, opts);
+                }
+                sub.updateMatrixWorld();
+                const subMatrix = collisionMesh.matrixWorld;
+                const subInverseMatrix = subMatrix.clone().invert();
+                const candidateMeshes = [];
+                const subWorldPos = new THREE.Vector3();
+                collisionMesh.getWorldPosition(subWorldPos);
+                const broadphaseRadius = 2.5;
+                const addMeshesFromGroup = (group) => {
+                    if (!group) return;
+                    group.traverse((m) => {
+                        if (m && m.isMesh && m.geometry && m.geometry.boundsTree) {
+                            if (m === this.planeMesh) return;
+                            const meshPos = new THREE.Vector3();
+                            m.getWorldPosition(meshPos);
+                            let meshRadius = 1.0;
+                            if (m.geometry.boundingSphere) {
+                                const s = new THREE.Vector3();
+                                m.getWorldScale(s);
+                                meshRadius = m.geometry.boundingSphere.radius * Math.max(s.x, s.y, s.z);
                             }
-                        });
-                    };
-                    addMeshesFromGroup(this.coralsGroup);
-                    addMeshesFromGroup(this.rocksGroup);
-                    addMeshesFromGroup(this.terrainGroup);
-                    
-                    // Debug: log candidate meshes count occasionally
-                    if (Math.random() < 0.1) { // 1% chance to log
-                        console.log('Collision candidates:', candidateMeshes.length, 
-                                    'corals:', this.coralsGroup.children.length);
+                            const dist = subWorldPos.distanceTo(meshPos);
+                            if (dist < (broadphaseRadius + meshRadius)) candidateMeshes.push(m);
+                        }
+                    });
+                };
+                addMeshesFromGroup(this.coralsGroup);
+                addMeshesFromGroup(this.rocksGroup);
+                addMeshesFromGroup(this.terrainGroup);
+                if (this.tv) {
+                    if (this.tv.base && this.tv.base.geometry.boundsTree) candidateMeshes.push(this.tv.base);
+                    if (this.tv.head && this.tv.head.geometry.boundsTree) candidateMeshes.push(this.tv.head);
+                }
+                if (this.tv2) {
+                    if (this.tv2.base && this.tv2.base.geometry.boundsTree) candidateMeshes.push(this.tv2.base);
+                    if (this.tv2.head && this.tv2.head.geometry.boundsTree) candidateMeshes.push(this.tv2.head);
+                }
+                if (this.planeMesh && this.planeMesh.geometry && this.planeMesh.geometry.boundsTree) {
+                    if (!candidateMeshes.includes(this.planeMesh)) {
+                        if (subWorldPos.y < 10.0) candidateMeshes.push(this.planeMesh);
                     }
-                    
-                    // Sample multiple points on the ellipsoid surface for collision detection
-                    // Simplified for performance - more points at the front for forward movement
-                    const samplePoints = [
-                        // Center point (most important!)
-                        new THREE.Vector3(0, 0, 0),
-                        // Cardinal directions
-                        new THREE.Vector3(ellipsoidRadii.x, 0, 0),  // right
-                        new THREE.Vector3(-ellipsoidRadii.x, 0, 0), // left
-                        new THREE.Vector3(0, ellipsoidRadii.y, 0),  // top
-                        new THREE.Vector3(0, -ellipsoidRadii.y, 0), // bottom
-                        new THREE.Vector3(0, 0, ellipsoidRadii.z),  // front (full)
-                        new THREE.Vector3(0, 0, -ellipsoidRadii.z), // back
-                        // Extra front coverage for forward movement
-                        new THREE.Vector3(0, 0, ellipsoidRadii.z * 0.6),  // front mid
-                        new THREE.Vector3(ellipsoidRadii.x * 0.5, 0, ellipsoidRadii.z * 0.8),  // front-right
-                        new THREE.Vector3(-ellipsoidRadii.x * 0.5, 0, ellipsoidRadii.z * 0.8), // front-left
-                        new THREE.Vector3(0, ellipsoidRadii.y * 0.5, ellipsoidRadii.z * 0.8),  // front-top
-                        new THREE.Vector3(0, -ellipsoidRadii.y * 0.5, ellipsoidRadii.z * 0.8), // front-bottom
-                    ];
-                    
-                    let totalPush = new THREE.Vector3();
-                    let count = 0;
-                    
-                    // Test each sample point (rotated with submarine)
-                    for (const localPoint of samplePoints) {
-                        const worldPoint = localPoint.clone().applyQuaternion(subRotation).add(subPosition);
-                        
-                        // Larger radius for better collision detection with corals
-                        const collisions = this.getBVHCollisions(worldPoint, 0.3, candidateMeshes);
-                        
-                        for (const c of collisions) {
-                            // Skip collisions against submarine's own meshes
-                            let m = c.mesh;
-                            let p = m;
-                            let isSelf = false;
-                            while (p) {
-                                if (p === sub) { isSelf = true; break; }
-                                p = p.parent;
-                            }
-                            if (isSelf) continue;
-                            
-                            const dir = worldPoint.clone().sub(c.closest);
-                            if (dir.lengthSq() === 0) dir.set((Math.random() - 0.5), 0.1, (Math.random() - 0.5));
-                            dir.normalize();
-                            
-                            const pushStrength = Math.max(0.1, Math.min(0.5, c.penetration));
-                            const push = dir.multiplyScalar(pushStrength);
-                            totalPush.add(push);
+                }
+                let totalPush = new THREE.Vector3();
+                let count = 0;
+                for (const otherMesh of candidateMeshes) {
+                    const otherMatrix = otherMesh.matrixWorld;
+                    const inverseOtherMatrix = new THREE.Matrix4().copy(otherMatrix).invert();
+                    const posAttr = collisionMesh.geometry.getAttribute('position');
+                    const vertex = new THREE.Vector3();
+                    const localVertex = new THREE.Vector3();
+                    for (let i = 0; i < posAttr.count; i+=8) { 
+                        vertex.fromBufferAttribute(posAttr, i);
+                        vertex.applyMatrix4(subMatrix);
+                        localVertex.copy(vertex).applyMatrix4(inverseOtherMatrix);
+                        const hit = otherMesh.geometry.boundsTree.closestPointToPoint(localVertex, otherMesh.geometry, 0.2);
+                        if (hit && hit.distance < 0.2) {
+                            const hitPointWorld = hit.point.clone().applyMatrix4(otherMesh.matrixWorld);
+                            const normalWorld = vertex.clone().sub(hitPointWorld).normalize();
+                            const penetration = 0.2 - hit.distance;
+                            totalPush.add(normalWorld.multiplyScalar(penetration));
                             count++;
                         }
                     }
-                    
-                    if (count > 0) {
-                        totalPush.divideScalar(count);
-                        sub.position.add(totalPush);
-                        if (typeof sub.forwardSpeed === 'number') sub.forwardSpeed *= 0.92;
-                        
-                        const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
-                        if (!this._lastCollisionLog || (now - this._lastCollisionLog > 200)) {
-                            console.log('Submarine collision: hits', count, 'push', totalPush.length().toFixed(3));
-                            this._lastCollisionLog = now;
-                        }
-                    }
-                    
-                    // Update collision sphere helper visualization for submarine (as ellipsoid)
-                    if (this.showCollisionSphere) {
-                        if (!this._collisionSphereHelper) {
-                            const geom = new THREE.SphereGeometry(1, 16, 12);
-                            const mat = new THREE.MeshBasicMaterial({ 
-                                color: 0x00ff00, 
-                                wireframe: true, 
-                                opacity: 0.5, 
-                                transparent: true 
-                            });
-                            this._collisionSphereHelper = new THREE.Mesh(geom, mat);
-                            this.app.scene.add(this._collisionSphereHelper);
-                        }
-                        // Position at submarine center
-                        this._collisionSphereHelper.position.copy(subPosition);
-                        // Set ellipsoid scale to match submarine dimensions (using same multiplier)
-                        this._collisionSphereHelper.scale.set(
-                            ellipsoidScale.x * collisionMultiplier,
-                            ellipsoidScale.y * collisionMultiplier,
-                            ellipsoidScale.z * collisionMultiplier
-                        );
-                        // Rotate with submarine
-                        this._collisionSphereHelper.quaternion.copy(subRotation);
-                        this._collisionSphereHelper.visible = true;
-                        
-                        // Also show collision spheres for obstacles (corals, rocks)
-                        // Find which LOD level meshes are currently active/visible
-                        const activeMeshes = new Map(); // mesh uuid -> mesh
-                        
-                        for (const mesh of candidateMeshes) {
-                            // Check if this mesh is inside a LOD object
-                            let parent = mesh.parent;
-                            let isInLOD = false;
-                            
-                            while (parent) {
-                                if (parent.isLOD) {
-                                    // This mesh is inside a LOD, check if it's the visible one
-                                    const visibleLODChild = parent.children.find(c => c.visible);
-                                    if (visibleLODChild === mesh || (visibleLODChild && visibleLODChild.children.includes(mesh))) {
-                                        activeMeshes.set(mesh.uuid, mesh);
-                                    }
-                                    isInLOD = true;
-                                    break;
-                                }
-                                parent = parent.parent;
-                            }
-                            
-                            // If not in LOD, just check direct visibility
-                            if (!isInLOD && mesh.visible) {
-                                activeMeshes.set(mesh.uuid, mesh);
-                            }
-                        }
-                        
-                        // Hide all helpers first
-                        for (const helper of this._obstacleHelpers.values()) {
-                            helper.visible = false;
-                        }
-                        
-                        // Create/update helpers for active meshes only
-                        for (const [uuid, mesh] of activeMeshes) {
-                            let helper = this._obstacleHelpers.get(uuid);
-                            if (!helper) {
-                                const helperGeom = new THREE.SphereGeometry(1, 12, 8);
-                                const helperMat = new THREE.MeshBasicMaterial({ 
-                                    color: 0xff6600, 
-                                    wireframe: true, 
-                                    opacity: 0.4, 
-                                    transparent: true 
-                                });
-                                helper = new THREE.Mesh(helperGeom, helperMat);
-                                this._obstacleHelpers.set(uuid, helper);
-                                this.app.scene.add(helper);
-                            }
-                            // Get bounding sphere for this specific mesh
-                            const meshBox = new THREE.Box3().setFromObject(mesh);
-                            const meshSphere = new THREE.Sphere();
-                            meshBox.getBoundingSphere(meshSphere);
-                            helper.position.copy(meshSphere.center);
-                            helper.scale.setScalar(meshSphere.radius);
-                            helper.visible = true;
-                        }
-                    } else {
-                        // Hide submarine helper
-                        if (this._collisionSphereHelper) {
-                            this._collisionSphereHelper.visible = false;
-                        }
-                        // Hide obstacle helpers
-                        for (const helper of this._obstacleHelpers.values()) {
-                            helper.visible = false;
-                        }
-                    }
                 }
-            } catch (e) {
-                // ignore collision errors
-            }
+                if (count > 0) {
+                    totalPush.divideScalar(count);
+                    sub.position.add(totalPush);
+                    if (typeof sub.forwardSpeed === 'number') sub.forwardSpeed = 0;
+                    if (typeof sub.verticalSpeed === 'number') sub.verticalSpeed = 0;
+                }
+            } catch (e) { console.warn("Collision error:", e); }
         }
-        submarineCollisionTime += now() - submarineCollisionStart;
+        submarineCollisionTime = now() - submarineCollisionStart;
 
-        const totalTime = now() - frameStart;
-        const perf = this._perfSamples;
-        perf.frame++;
-        perf.bubbleUpdate += bubbleUpdateTime;
-        perf.bubbleSpawn += bubbleSpawnTime;
-        perf.bubbleLegacy += bubbleLegacyTime;
-        perf.flock += flockTime;
-        perf.coral += coralTime;
-        perf.submarine += submarineTime;
-        perf.submarineCollision += submarineCollisionTime;
-        perf.total += totalTime;
-        if (perf.frame % 120 === 0) {
-            const denom = perf.frame;
-            console.info('[Perf][Contents]',
-                'bubbles:', (perf.bubbleUpdate / denom).toFixed(3), 'ms',
-                'spawn:', (perf.bubbleSpawn / denom).toFixed(3), 'ms',
-                'legacy:', (perf.bubbleLegacy / denom).toFixed(3), 'ms',
-                'flock:', (perf.flock / denom).toFixed(3), 'ms',
-                'coral:', (perf.coral / denom).toFixed(3), 'ms',
-                'sub:', (perf.submarine / denom).toFixed(3), 'ms',
-                'subColl:', (perf.submarineCollision / denom).toFixed(3), 'ms',
-                'total:', (perf.total / denom).toFixed(3), 'ms');
-            perf.frame = 0;
-            perf.bubbleUpdate = 0;
-            perf.bubbleSpawn = 0;
-            perf.bubbleLegacy = 0;
-            perf.flock = 0;
-            perf.coral = 0;
-            perf.submarine = 0;
-            perf.submarineCollision = 0;
-            perf.total = 0;
-        }
-
-        // Update instanced coral transforms per-frame to support animation/swaying
-        try {
-            this._syncCoralInstancedTransforms();
-        } catch (e) {}
+        const instancedCoralStart = now();
+        try { this._syncCoralInstancedTransforms(); } catch (e) {}
+        instancedCoralTime = now() - instancedCoralStart;
 
         if (this.app.activeCameraName === 'Submarine' && this.submarine) {
             const rotY = this.submarine.rotation.y + this.submarine.periscopeGroup.rotation.y;
             const cosY = Math.cos(rotY);
             const sinY = Math.sin(rotY);
-
             const targetPos = this.submarine.position.clone().add(new THREE.Vector3(10*cosY, 0, -10*sinY));
             const SubPos = this.submarine.periscopeGroup.position.clone().add(this.submarine.position).add(new THREE.Vector3(cosY * 0.35, 0.7, -sinY * 0.35));
-
             this.app.camera.position.copy(SubPos);
             this.app.camera.lookAt(targetPos);
+        }
+
+        const totalTime = now() - frameStart;
+        const perf = this._perfSamples;
+        perf.frame++;
+        perf.caustics += causticsTime;
+        perf.flock += flockTime;
+        perf.coral += coralTime;
+        perf.vent += ventTime;
+        perf.marineSnow += marineSnowTime;
+        perf.submarine += submarineTime;
+        perf.submarineCollision += submarineCollisionTime;
+        perf.instancedCoral += instancedCoralTime;
+        perf.total += totalTime;
+        if (perf.frame % 120 === 0) {
+            const denom = perf.frame;
+            console.info('[Perf][Contents]',
+                'caustics:', (perf.caustics / denom).toFixed(3), 'ms',
+                'flock:', (perf.flock / denom).toFixed(3), 'ms',
+                'coral:', (perf.coral / denom).toFixed(3), 'ms',
+                'vent:', (perf.vent / denom).toFixed(3), 'ms',
+                'snow:', (perf.marineSnow / denom).toFixed(3), 'ms',
+                'sub:', (perf.submarine / denom).toFixed(3), 'ms',
+                'subColl:', (perf.submarineCollision / denom).toFixed(3), 'ms',
+                'instCoral:', (perf.instancedCoral / denom).toFixed(3), 'ms',
+                'total:', (perf.total / denom).toFixed(3), 'ms');
+            perf.frame = 0;
+            perf.caustics = 0;
+            perf.flock = 0;
+            perf.coral = 0;
+            perf.vent = 0;
+            perf.marineSnow = 0;
+            perf.submarine = 0;
+            perf.submarineCollision = 0;
+            perf.instancedCoral = 0;
+            perf.total = 0;
         }
     }
 
