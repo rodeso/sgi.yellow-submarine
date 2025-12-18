@@ -56,6 +56,52 @@ class MyApp  {
             total: 0
         }
     }
+
+    // Dump textures used in the scene with counts and basic info.
+    // Call this from the browser console: appInstance.dumpTextures() or window.dumpTextures()
+    dumpTextures() {
+        if (!this.scene) { console.warn('No scene found'); return; }
+        const texMap = new Map();
+
+        const recordTexture = (tex, owner) => {
+            if (!tex) return;
+            const id = tex.uuid || (tex.id ? String(tex.id) : null) || tex.src || tex.image || tex;
+            if (!id) return;
+            let entry = texMap.get(id);
+            if (!entry) {
+                const img = tex.image || {};
+                const w = img.width || (img.canvas && img.canvas.width) || 0;
+                const h = img.height || (img.canvas && img.canvas.height) || 0;
+                const src = img.src || (img.currentSrc ? img.currentSrc : (img.toDataURL ? '[canvas]' : '[unknown]'));
+                entry = { tex, count: 0, w, h, src };
+                texMap.set(id, entry);
+            }
+            entry.count++;
+        };
+
+        // traverse scene materials and collect textures
+        this.scene.traverse((obj) => {
+            if (!obj || !obj.isMesh) return;
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const mat of mats) {
+                if (!mat) continue;
+                const props = ['map','alphaMap','aoMap','bumpMap','displacementMap','emissiveMap','envMap','lightMap','metalnessMap','normalMap','roughnessMap'];
+                for (const p of props) {
+                    try { recordTexture(mat[p], obj); } catch (e) {}
+                }
+            }
+        });
+
+        // Also include textures referenced by other systems (video, canvas) by scanning global references
+        // Print results sorted by count desc
+        const arr = Array.from(texMap.values()).sort((a,b) => b.count - a.count);
+        console.group('[Texture Dump] total distinct:', arr.length);
+        for (const e of arr) {
+            console.log('count:', e.count, 'size:', e.w + 'x' + e.h, 'src:', e.src || e.tex && e.tex.uuid || '[unknown]');
+        }
+        console.groupEnd();
+        return arr;
+    }
     /**
      * initializes the application
      */
@@ -86,6 +132,36 @@ class MyApp  {
 
         // Append Renderer to DOM
         document.getElementById("canvas").appendChild( this.renderer.domElement );
+
+        // Periodically log renderer statistics (draw calls, triangles, memory)
+        try {
+            if (typeof window !== 'undefined') {
+                this._rendererInfoInterval = setInterval(() => {
+                    try {
+                        if (!this.renderer) return;
+                        const info = this.renderer.info || {};
+                        const render = info.render || {};
+                        const memory = info.memory || {};
+                        console.info('[Perf][Renderer]',
+                            'calls:', render.calls || 0,
+                            'triangles:', render.triangles || 0,
+                            'points:', render.points || 0,
+                            'lines:', render.lines || 0,
+                            'geometries:', memory.geometries || 0,
+                            'textures:', memory.textures || 0);
+                    } catch (e) {
+                        // ignore logging errors
+                    }
+                }, 1000);
+            }
+        } catch (e) {}
+
+        // Expose a helper to dump textures for debugging (call window.dumpTextures())
+        try {
+            if (typeof window !== 'undefined') {
+                window.dumpTextures = this.dumpTextures ? this.dumpTextures.bind(this) : () => { console.warn('dumpTextures not available'); };
+            }
+        } catch (e) {}
 
         // manage window resizes
         window.addEventListener('resize', this.onResize.bind(this), false );

@@ -127,27 +127,42 @@ class MyContents  {
         document.addEventListener('keyup', this._handleKeyUp);        
 
 
-        const textureLoader = new THREE.TextureLoader();
+        // texture loader and small texture cache
+        this._textureLoader = new THREE.TextureLoader();
+        this._textureCache = new Map();
 
-        // load small textures (expected 128..1024 sizes)
-        this.coralTexture = null;
-        this.scalesTexture = null;
-        try { this.coralTexture = textureLoader.load('textures/coral.png'); } catch (e) { this.coralTexture = null; }
-        try { this.scalesTexture = textureLoader.load('textures/scales.png'); } catch (e) { this.scalesTexture = null; }
+        // helper to load textures once and reuse (avoids duplicate THREE.Texture objects for same URL)
+        this._loadTextureCached = (url) => {
+            if (!url) return null;
+            if (this._textureCache.has(url)) return this._textureCache.get(url);
+            try {
+                const t = this._textureLoader.load(url);
+                this._textureCache.set(url, t);
+                return t;
+            } catch (e) {
+                return null;
+            }
+        };
+
+        // load small textures (expected 128..1024 sizes) using cache
+        this.coralTexture = this._loadTextureCached('textures/coral.png');
+        this.scalesTexture = this._loadTextureCached('textures/scales.png');
 
         // seafloor textures (sand) - procedurally generated
-        this.sandTexture = this._generateSandTexture(4096, 4096);
-        this.sandNormal = this._generateSandNormal(4096, 4096);
-        this.sandDisplacement = this._generateSandDisplacement(4096, 4096);
+        // Reduce sand texture resolution to improve GPU memory and performance
+        // 1024 provides a good balance between quality and cost on most hardware
+        this.sandTexture = this._generateSandTexture(512, 512);
+        this.sandNormal = this._generateSandNormal(512, 512);
+        this.sandDisplacement = this._generateSandDisplacement(512, 512);
         this.sandTexture.wrapS = THREE.RepeatWrapping;
         this.sandTexture.wrapT = THREE.RepeatWrapping;
-        this.sandTexture.repeat.set(6, 6);
+        this.sandTexture.repeat.set(12, 12);
         this.sandNormal.wrapS = THREE.RepeatWrapping;
         this.sandNormal.wrapT = THREE.RepeatWrapping;
-        this.sandNormal.repeat.set(6, 6);
+        this.sandNormal.repeat.set(12, 12);
         this.sandDisplacement.wrapS = THREE.RepeatWrapping;
         this.sandDisplacement.wrapT = THREE.RepeatWrapping;
-        this.sandDisplacement.repeat.set(6, 6);
+        this.sandDisplacement.repeat.set(12, 12);
 
         // Video texture for TV only (sea.mp4)
         this.tvVideoElement = document.createElement('video');
@@ -157,13 +172,20 @@ class MyContents  {
         this.tvVideoElement.muted = true;
         this.tvVideoElement.playsInline = true;
         this.tvVideoElement.autoplay = true;
-        this.tvVideoTexture = new THREE.VideoTexture(this.tvVideoElement);
-        this.tvVideoTexture.minFilter = THREE.LinearFilter;
-        this.tvVideoTexture.magFilter = THREE.LinearFilter;
-        this.tvVideoTexture.format = THREE.RGBFormat;
-        this.tvVideoTexture.generateMipmaps = false;
-
-        // Start video playback
+        // Delay VideoTexture creation until metadata is loaded so we don't create a 0x0 GPU texture
+        this.tvVideoTexture = null;
+        this.tvVideoElement.addEventListener('loadedmetadata', () => {
+            try {
+                this.tvVideoTexture = new THREE.VideoTexture(this.tvVideoElement);
+                this.tvVideoTexture.minFilter = THREE.LinearFilter;
+                this.tvVideoTexture.magFilter = THREE.LinearFilter;
+                this.tvVideoTexture.format = THREE.RGBFormat;
+                this.tvVideoTexture.generateMipmaps = false;
+            } catch (e) {
+                // ignore video texture creation errors
+            }
+        });
+        // Start video playback (may be blocked until user interaction)
         this.tvVideoElement.play().catch(() => {
             console.log('Video autoplay blocked; user interaction required.');
         });
@@ -177,6 +199,9 @@ class MyContents  {
         this.causticsTexture.wrapS = THREE.RepeatWrapping;
         this.causticsTexture.wrapT = THREE.RepeatWrapping;
         this.causticsTexture.repeat.set(4, 4);
+        // throttle caustics updates (ms) to avoid uploading texture every frame
+        this._causticUpdateIntervalMs = 120; // ~8 updates/sec
+        this._lastCausticUpdate = 0;
 
 
         
@@ -199,6 +224,198 @@ class MyContents  {
             side: THREE.DoubleSide
         } );
 
+    }
+
+    _syncCoralInstancedTransforms() {
+        if (!this._coralInstancedGroups) return;
+        if (!this.app || !this.app.camera) return;
+
+        const dummyMat = new THREE.Matrix4();
+        const camPos = this.app.camera.position;
+        const tmpPos = new THREE.Vector3();
+        const tmpScale = new THREE.Vector3();
+        const tmpQuat = new THREE.Quaternion();
+
+        for (const group of this._coralInstancedGroups) {
+            const { mesh, mapping } = group;
+            let needsUpdate = false;
+
+            for (const entry of mapping) {
+                const { coral, start, count, localMatrices } = entry;
+                
+                coral.updateMatrixWorld(); 
+                const coralMatrix = coral.matrixWorld;
+                
+                // Check distance for LOD logic
+                coral.getWorldPosition(tmpPos);
+                const dist = tmpPos.distanceTo(camPos);
+                
+                // Show instanced mesh ONLY in the Mid range [10, 15)
+                // (Matches MyCoral.js LOD levels: 0->High, 10->Mid, 15->Low)
+                const visible = (dist >= 10.0 && dist < 15.0);
+
+                if (visible) {
+                    for (let i = 0; i < count; i++) {
+                        // World = CoralWorld * Local
+                        dummyMat.copy(localMatrices[i]).premultiply(coralMatrix);
+                        mesh.setMatrixAt(start + i, dummyMat);
+                    }
+                } else {
+                    // Hide by scaling to zero
+                    for (let i = 0; i < count; i++) {
+                        // We must preserve position for bounding box reasons? 
+                        // No, just scale to 0 at the coral's position.
+                        coralMatrix.decompose(tmpPos, tmpQuat, tmpScale);
+                        tmpScale.setScalar(0);
+                        dummyMat.compose(tmpPos, tmpQuat, tmpScale);
+                        mesh.setMatrixAt(start + i, dummyMat);
+                    }
+                }
+                needsUpdate = true;
+            }
+
+            if (needsUpdate) {
+                mesh.instanceMatrix.needsUpdate = true;
+            }
+        }
+    }
+
+    /**
+     * Merge mid-detail coral LOD meshes into InstancedMesh groups grouped by material key.
+     * This reduces draw calls for the mid LOD (branches) while leaving full-detail
+     * LODs untouched.
+     */
+    _mergeCoralLODs() {
+        if (!this.coralsGroup) return;
+
+        // We will merge the "Mid" LOD (index 1) from all corals into a single InstancedMesh per texture.
+        // This preserves the unique structure of each coral (by copying its branch instances)
+        // but draws them all in one go.
+
+        const groups = new Map(); // key: textureUUID -> { texture, entries: [] }
+
+        this.coralsGroup.updateMatrixWorld(true);
+
+        for (const coral of this.coralsGroup.children) {
+            if (!coral || !coral.lod) continue;
+            
+            // Target LOD 1 (Mid) - index 1
+            // If not available, fallback to 0
+            let lodLevel = coral.lod.children[1];
+            if (!lodLevel) lodLevel = coral.lod.children[0];
+            if (!lodLevel) continue;
+
+            // Find the inner InstancedMesh (branches)
+            let branchMesh = null;
+            lodLevel.traverse(child => {
+                if (child.isInstancedMesh && child.name === 'branches') {
+                    branchMesh = child;
+                }
+            });
+
+            if (!branchMesh) continue;
+
+            // Key by texture (or 'no-texture')
+            const mat = branchMesh.material;
+            const tex = mat.map;
+            const key = tex ? tex.uuid : 'no-tex';
+
+            if (!groups.has(key)) {
+                groups.set(key, { 
+                    texture: tex, 
+                    baseMaterial: mat,
+                    baseGeometry: branchMesh.geometry, // Assume all use same cylinder geo
+                    totalInstances: 0,
+                    coralEntries: [] 
+                });
+            }
+
+            const group = groups.get(key);
+            group.totalInstances += branchMesh.count;
+            group.coralEntries.push({
+                coral: coral,
+                branchMesh: branchMesh,
+                count: branchMesh.count
+            });
+
+            // Replace the original LOD level 1 (Mid) with an empty group
+            // so the original LOD system renders "nothing" in the [10, 15) range.
+            // Our InstancedMesh will fill this gap.
+            // Note: LOD.levels is sorted by distance. We assume index 1 is the one at distance 10.
+            if (coral.lod.levels && coral.lod.levels.length > 1) {
+                // Find the level with distance ~10
+                const levelIndex = coral.lod.levels.findIndex(l => Math.abs(l.distance - 10) < 0.1);
+                if (levelIndex >= 0) {
+                    const originalObj = coral.lod.levels[levelIndex].object;
+                    coral.lod.remove(originalObj);
+                    coral.lod.addLevel(new THREE.Group(), 10);
+                }
+            }
+            
+            // Ensure LOD is visible so it handles High (<10) and Low (>15) levels
+            coral.lod.visible = true; 
+        }
+
+        this._coralInstancedGroups = [];
+
+        for (const [key, group] of groups) {
+            // Create the mega InstancedMesh
+            // Clone material to enable vertex colors (for instance color)
+            const newMat = group.baseMaterial.clone();
+            newMat.color.setHex(0xffffff); // Ensure base color is white so instance colors work correctly
+            
+            const megaMesh = new THREE.InstancedMesh(
+                group.baseGeometry,
+                newMat,
+                group.totalInstances
+            );
+            megaMesh.name = 'CoralMegaInstanced_' + key;
+            megaMesh.castShadow = true;
+            megaMesh.receiveShadow = true;
+            megaMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+            let currentIndex = 0;
+            const mapping = []; // { coral, start, count, localMatrices }
+
+            const dummyObj = new THREE.Object3D();
+
+            for (const entry of group.coralEntries) {
+                const { coral, branchMesh, count } = entry;
+                
+                const branchLocalMatrices = [];
+                
+                for (let i = 0; i < count; i++) {
+                    branchMesh.getMatrixAt(i, dummyObj.matrix);
+                    branchLocalMatrices.push(dummyObj.matrix.clone());
+                    
+                    // For initialization:
+                    const worldMat = dummyObj.matrix.clone().premultiply(coral.matrixWorld);
+                    megaMesh.setMatrixAt(currentIndex + i, worldMat);
+                    
+                    megaMesh.setColorAt(currentIndex + i, branchMesh.material.color);
+                }
+
+                mapping.push({
+                    coral: coral,
+                    start: currentIndex,
+                    count: count,
+                    localMatrices: branchLocalMatrices
+                });
+
+                currentIndex += count;
+            }
+
+            megaMesh.instanceMatrix.needsUpdate = true;
+            if (megaMesh.instanceColor) megaMesh.instanceColor.needsUpdate = true;
+
+            if (this.app && this.app.scene) this.app.scene.add(megaMesh);
+            else this.coralsGroup.add(megaMesh);
+
+            this._coralInstancedGroups.push({
+                mesh: megaMesh,
+                mapping: mapping
+            });
+        }
     }
     /**
      * initializes the contents
@@ -233,7 +450,8 @@ class MyContents  {
 
         // Create a Plane Mesh with basic material (floor/background)
         // add sufficient segments so displacement/normal details can bend the mesh locally
-        let plane = new THREE.PlaneGeometry( 20, 20, 200, 200 );
+        // reduce plane tessellation to lower triangle count while keeping reasonable displacement detail
+        let plane = new THREE.PlaneGeometry( 20, 20, 80, 80 );
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
@@ -267,6 +485,11 @@ class MyContents  {
             this.spawnRandomCoral();
         }
 
+        // Merge distant coral LODs into InstancedMeshes to reduce draw calls
+        try {
+            this._mergeCoralLODs();
+        } catch (e) { /* non-fatal */ }
+
         // spawn 5 starfish randomly using tessellated textured geometry
         for (let i = 0; i < 5; ++i) this.spawnRandomStarfish();
 
@@ -284,7 +507,7 @@ class MyContents  {
         // }
 
         // Create a flock using MyFlock which will manage fish movement and animation.
-        this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 3.0 });
+    this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 3.0, scalesTexture: this.scalesTexture });
         this.fishGroup.add(this.flock.group);
 
         // Add a hydrothermal vent (GPU particles)
@@ -302,6 +525,10 @@ class MyContents  {
             rock.position.set(ventPos.x + ox, 0.0, ventPos.z + oz);
             rock.rotation.y = Math.random() * Math.PI * 2;
             rock.traverse((child)=>{ if(child.isMesh){ child.castShadow = true; child.receiveShadow = true; } });
+            // Ensure vent rocks keep the default procedural material (do not use the shader variant)
+            if (rock && typeof rock.disableShader === 'function') {
+                try { rock.disableShader(); } catch (e) { /* ignore */ }
+            }
             this.rocksGroup.add(rock);
         }
         this.ventsGroup.add(this.hydroVent);
@@ -824,38 +1051,43 @@ class MyContents  {
         const delta = (this.app && this.app.timePaused) ? 0 : this._clock.getDelta();
         const elapsed = (this.app && this.app.timePaused) ? this._clock.elapsedTime : this._clock.elapsedTime;
 
-        // update animated caustics texture for seafloor
+        // update animated caustics texture for seafloor (throttled)
         try {
             if (this._causticCtx && this.causticsTexture) {
-                const t = ((typeof performance !== 'undefined') ? performance.now() : Date.now()) * 0.0005;
-                const w = this._causticCanvas.width;
-                const h = this._causticCanvas.height;
-                const ctx = this._causticCtx;
-                // clear with dark base
-                ctx.fillStyle = '#111111';
-                ctx.fillRect(0, 0, w, h);
-                // draw caustic-like ripples using moving sine waves
-                for (let i = 0; i < 8; i++) {
-                    ctx.strokeStyle = `rgba(200,220,255,${0.15 + (i % 3) * 0.08})`;
-                    ctx.lineWidth = 2 + (i % 3);
-                    ctx.beginPath();
-                    for (let x = 0; x < w; x += 5) {
-                        const y = h * 0.5 + Math.sin((x * 0.02) + t * (0.8 + i * 0.1) + i * 1.5) * 15;
-                        if (x === 0) ctx.moveTo(x, y);
-                        else ctx.lineTo(x, y);
+                const nowMs = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+                if (!this._lastCausticUpdate) this._lastCausticUpdate = 0;
+                if ((nowMs - this._lastCausticUpdate) >= this._causticUpdateIntervalMs) {
+                    const t = nowMs * 0.0005;
+                    const w = this._causticCanvas.width;
+                    const h = this._causticCanvas.height;
+                    const ctx = this._causticCtx;
+                    // clear with dark base
+                    ctx.fillStyle = '#111111';
+                    ctx.fillRect(0, 0, w, h);
+                    // draw caustic-like ripples using moving sine waves
+                    for (let i = 0; i < 8; i++) {
+                        ctx.strokeStyle = `rgba(200,220,255,${0.15 + (i % 3) * 0.08})`;
+                        ctx.lineWidth = 2 + (i % 3);
+                        ctx.beginPath();
+                        for (let x = 0; x < w; x += 5) {
+                            const y = h * 0.5 + Math.sin((x * 0.02) + t * (0.8 + i * 0.1) + i * 1.5) * 15;
+                            if (x === 0) ctx.moveTo(x, y);
+                            else ctx.lineTo(x, y);
+                        }
+                        ctx.stroke();
                     }
-                    ctx.stroke();
+                    // add some moving circles for caustic shimmer
+                    for (let i = 0; i < 4; i++) {
+                        const cx = (Math.sin(t * (0.6 + i * 0.15)) * 0.5 + 0.5) * w;
+                        const cy = (Math.cos(t * (0.5 + i * 0.12)) * 0.5 + 0.5) * h;
+                        ctx.fillStyle = `rgba(200,220,255,${0.1})`;
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, 30 + (i % 2) * 10, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    this.causticsTexture.needsUpdate = true;
+                    this._lastCausticUpdate = nowMs;
                 }
-                // add some moving circles for caustic shimmer
-                for (let i = 0; i < 4; i++) {
-                    const cx = (Math.sin(t * (0.6 + i * 0.15)) * 0.5 + 0.5) * w;
-                    const cy = (Math.cos(t * (0.5 + i * 0.12)) * 0.5 + 0.5) * h;
-                    ctx.fillStyle = `rgba(200,220,255,${0.1})`;
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, 30 + (i % 2) * 10, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-                this.causticsTexture.needsUpdate = true;
             }
         } catch (e) {}
 
@@ -1202,6 +1434,11 @@ class MyContents  {
             perf.submarineCollision = 0;
             perf.total = 0;
         }
+
+        // Update instanced coral transforms per-frame to support animation/swaying
+        try {
+            this._syncCoralInstancedTransforms();
+        } catch (e) {}
 
         if (this.app.activeCameraName === 'Submarine' && this.submarine) {
             const rotY = this.submarine.rotation.y + this.submarine.periscopeGroup.rotation.y;

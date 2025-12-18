@@ -37,6 +37,8 @@ class MySandPuff {
     }
 
     static _buildSprite() {
+        // Cache shared sprite texture so multiple sand puffs reuse the same GPU resource
+        if (MySandPuff._sharedSprite) return MySandPuff._sharedSprite;
         const size = 64;
         const canvas = document.createElement('canvas');
         canvas.width = size;
@@ -52,6 +54,7 @@ class MySandPuff {
         tex.magFilter = THREE.LinearFilter;
         tex.minFilter = THREE.LinearMipMapLinearFilter;
         tex.generateMipmaps = true;
+        MySandPuff._sharedSprite = tex;
         return tex;
     }
 
@@ -135,7 +138,7 @@ class MySandPuff {
             this.scene.remove(this.points);
         }
         if (this.geometry) this.geometry.dispose();
-        if (this.material && this.material.map) this.material.map.dispose();
+        if (this.material && this.material.map && this.material.map !== MySandPuff._sharedSprite) this.material.map.dispose();
         if (this.material) this.material.dispose();
         this.points = null;
         this.geometry = null;

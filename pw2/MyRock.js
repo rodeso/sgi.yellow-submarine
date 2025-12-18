@@ -34,13 +34,17 @@ class MyRock extends THREE.Object3D {
         posAttr.needsUpdate = true;
         rockGeom.computeVertexNormals();
 
-        // Generate procedural rock texture and bump map
-        const rockColorTex = this._generateRockTexture(512, 512);
-        const rockBumpTex = this._generateRockBump(512, 512);
+        // Generate or reuse shared procedural rock texture and bump map
+        if (!MyRock._sharedColorTex) {
+            MyRock._sharedColorTex = this._generateRockTexture(512, 512);
+        }
+        if (!MyRock._sharedBumpTex) {
+            MyRock._sharedBumpTex = this._generateRockBump(512, 512);
+        }
 
-        // Use provided textures if available, otherwise use procedural
-        const colorMap = rockTexture || rockColorTex;
-        const bumpMap = bumpTexture || rockBumpTex;
+        // Use provided textures if available, otherwise use shared procedural
+        const colorMap = rockTexture || MyRock._sharedColorTex;
+        const bumpMap = bumpTexture || MyRock._sharedBumpTex;
 
         // Configure texture wrapping and filtering
         if (colorMap) {

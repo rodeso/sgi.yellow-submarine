@@ -63,6 +63,8 @@ class MyFlock {
     };
     this._frameId = 0;
     this._neighborCache = [];
+  // shared texture references (passed from MyContents) - used to avoid per-fish texture loads
+  this.scalesTexture = options.scalesTexture || null;
     this._sharedNeighborSphere = new THREE.Sphere();
 
     this.group = new THREE.Group();
@@ -130,7 +132,7 @@ class MyFlock {
         const speedFactor = 0.6 + Math.random() * 0.8; // 0.6 .. 1.4
         const fish = new MyFish({ size: size, color: color, basePos: pos, phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * speedFactor,
           bodyLength: bodyLength, bodyWidth: bodyWidth, bodyHeight: bodyHeight,
-          tailLength: tailLength, tailWidth: tailWidth, tailHeight: tailHeight });
+          tailLength: tailLength, tailWidth: tailWidth, tailHeight: tailHeight, scalesTexture: this.scalesTexture });
         fish.position.copy(pos);
         const dir = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.2) * 0.1, (Math.random() - 0.5)).normalize();
         const vel = dir.multiplyScalar(this.maxSpeed * (0.4 + Math.random() * 0.8));
@@ -150,7 +152,7 @@ class MyFlock {
       const leaderHue = (Math.random() * 0.5) + 0.5;
       const leaderColor = new THREE.Color().setHSL(leaderHue, 0.7, 0.55);
   const leaderSize = 0.9; // base scale factor for leader (MyFish uses `size` scalar) - reduced to be slightly smaller
-      const leader = new MyFish({ size: leaderSize, color: leaderColor, basePos: lc.clone(), phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * 1.2 });
+  const leader = new MyFish({ size: leaderSize, color: leaderColor, basePos: lc.clone(), phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * 1.2, scalesTexture: this.scalesTexture });
       leader.position.copy(lc);
       // assign a path: use provided leaderPaths[g] if available, otherwise generate a small circular path around lc
       let keyframes = null;

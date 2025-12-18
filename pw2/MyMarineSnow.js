@@ -39,6 +39,8 @@ class MyMarineSnow {
     }
 
     static _buildSprite() {
+        // Cache shared sprite texture so multiple marine snow instances reuse the same GPU resource
+        if (MyMarineSnow._sharedSprite) return MyMarineSnow._sharedSprite;
         const size = 32;
         const canvas = document.createElement('canvas');
         canvas.width = size;
@@ -54,6 +56,7 @@ class MyMarineSnow {
         tex.magFilter = THREE.LinearFilter;
         tex.minFilter = THREE.LinearMipMapLinearFilter;
         tex.generateMipmaps = true;
+        MyMarineSnow._sharedSprite = tex;
         return tex;
     }
 
@@ -114,7 +117,7 @@ class MyMarineSnow {
         }
         if (this.points && this.points.geometry) this.points.geometry.dispose();
         if (this.points && this.points.material) {
-            if (this.points.material.map) this.points.material.map.dispose();
+            if (this.points.material.map && this.points.material.map !== MyMarineSnow._sharedSprite) this.points.material.map.dispose();
             this.points.material.dispose();
         }
         this.points = null;

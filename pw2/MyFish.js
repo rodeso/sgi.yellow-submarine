@@ -82,16 +82,21 @@ class MyFish extends THREE.Object3D {
   this.bodyHeight = options.bodyHeight ?? 0.5;
   this.bodyWidth = options.bodyWidth ?? 0.08; 
 
-    // load scales texture and configure mapping
-    let scalesTex = null;
-    try {
-      const texLoader = new THREE.TextureLoader();
-      scalesTex = texLoader.load('textures/scales.png');
-      scalesTex.wrapS = THREE.RepeatWrapping;
-      scalesTex.wrapT = THREE.RepeatWrapping;
-      scalesTex.repeat.set(2, 1);
-    } catch (e) {
-      scalesTex = null;
+    // use provided shared scales texture when available, otherwise create/load a shared one
+    let scalesTex = options.scalesTexture || MyFish._sharedScales || null;
+    if (!scalesTex) {
+      try {
+        const texLoader = new THREE.TextureLoader();
+        MyFish._sharedScales = texLoader.load('textures/scales.png');
+        if (MyFish._sharedScales) {
+          MyFish._sharedScales.wrapS = THREE.RepeatWrapping;
+          MyFish._sharedScales.wrapT = THREE.RepeatWrapping;
+          MyFish._sharedScales.repeat.set(2, 1);
+        }
+        scalesTex = MyFish._sharedScales;
+      } catch (e) {
+        scalesTex = null;
+      }
     }
 
     const material = new THREE.MeshStandardMaterial({
