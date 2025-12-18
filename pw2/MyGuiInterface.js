@@ -352,6 +352,25 @@ class MyGuiInterface  {
         rocksFolder.add(rocksGui, 'count', 0, 100, 1).name('Rock Count').onChange(rocksGui.updateCount);
         rocksFolder.close();
 
+        // Submarine Shield Folder
+        const shieldFolder = this.datgui.addFolder('Submarine Shield');
+        const shieldParams = {
+            c: 1.0,
+            p: 1.4
+        };
+        
+        shieldFolder.add(shieldParams, 'c', 0.0, 1.0).name('Intensity (c)').onChange((value) => {
+            if (this.contents.submarine) {
+                this.contents.submarine.updateShieldParams(value, undefined);
+            }
+        });
+        
+        shieldFolder.add(shieldParams, 'p', 0.0, 6.0).name('Falloff (p)').onChange((value) => {
+            if (this.contents.submarine) {
+                this.contents.submarine.updateShieldParams(undefined, value);
+            }
+        });
+        shieldFolder.open();
     }
 }
 

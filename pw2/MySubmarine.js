@@ -243,6 +243,10 @@ class MySubmarine extends THREE.Object3D {
 
         // Initialize position
         this.position.set(options.x || 0, options.y || 2, options.z || 0);
+        // Shield state
+        this._shieldEnabled = false;
+        this._shieldTime = 0;
+        this._createShieldProxy();
     }
 
     /**
@@ -302,6 +306,117 @@ class MySubmarine extends THREE.Object3D {
             this.finV.rotation.x = THREE.MathUtils.lerp(this.finV.rotation.x, targetV, t);
             this.finH.rotation.z = THREE.MathUtils.lerp(this.finH.rotation.z, targetH, t);
             this.prevRotationY = this.rotation.y;
+        }
+
+        // Update shield glow visibility
+        if (this.shieldParts) {
+            for (const mesh of this.shieldParts) {
+                mesh.visible = !!this._shieldEnabled;
+            }
+        }
+    }
+
+    // Update shield parameters (c = intensity coefficient, p = power/falloff)
+    updateShieldParams(c, p) {
+        if (this.shieldParts) {
+            for (const mesh of this.shieldParts) {
+                if (mesh.material && mesh.material.uniforms) {
+                    if (c !== undefined) mesh.material.uniforms.c.value = c;
+                    if (p !== undefined) mesh.material.uniforms.p.value = p;
+                }
+            }
+        }
+    }
+
+    // Create a detailed shield that follows the submarine parts
+    _createShieldProxy() {
+        this.shieldParts = [];
+        const margin = 0.25;
+
+        const uniforms = {
+            c: { value: 1.0 },
+            p: { value: 1.4 },
+            glowColor: { value: new THREE.Color(0xffff00) }
+        };
+
+        const vert = `
+            uniform float c;
+            uniform float p;
+            varying float intensity;
+            void main() 
+            {
+                vec3 vNormal = normalize( normalMatrix * normal );
+                vec3 vViewPosition = - ( modelViewMatrix * vec4( position, 1.0 ) ).xyz;
+                vec3 vView = normalize( vViewPosition );
+                intensity = pow( c - dot(vNormal, vView), p );
+                
+                gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+            }
+        `;
+
+        const frag = `
+            uniform vec3 glowColor;
+            varying float intensity;
+            void main() 
+            {
+                vec3 glow = glowColor * intensity;
+                gl_FragColor = vec4( glow, 1.0 );
+            }
+        `;
+
+        const baseMaterial = new THREE.ShaderMaterial({
+            uniforms: uniforms,
+            vertexShader: vert,
+            fragmentShader: frag,
+            side: THREE.FrontSide,
+            blending: THREE.AdditiveBlending,
+            transparent: true,
+            depthWrite: false
+        });
+
+        const createPart = (geo, parent, pos, rot, scl) => {
+            const mat = baseMaterial.clone();
+            mat.uniforms = THREE.UniformsUtils.clone(uniforms);
+            
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.renderOrder = 999;
+            mesh.visible = !!this._shieldEnabled;
+            mesh.castShadow = false;
+            mesh.receiveShadow = false;
+            mesh.raycast = () => {}; 
+
+            if (pos) mesh.position.copy(pos);
+            if (rot) mesh.rotation.copy(rot);
+            if (scl) mesh.scale.copy(scl);
+
+            parent.add(mesh);
+            this.shieldParts.push(mesh);
+            return mesh;
+        };
+
+        // 1. Body
+        const bodyGeo = new THREE.CapsuleGeometry(this.bodyRadius + margin, this.bodyLength + margin, 16, 32);
+        bodyGeo.rotateZ(Math.PI / 2);
+        createPart(bodyGeo, this);
+
+        // 2. Hatch
+        const hatchGeo = new THREE.CylinderGeometry(0.2 + margin, 0.2 + margin, 0.5 + margin, 32);
+        createPart(hatchGeo, this, this.hatch.position);
+
+        // 3. Periscope
+        const pVertGeo = new THREE.CylinderGeometry(0.05 + margin, 0.05 + margin, 0.8 + margin, 16);
+        createPart(pVertGeo, this.periscopeGroup, new THREE.Vector3(0, this.bodyRadius - 0.15, 0));
+        
+        const pHorizGeo = new THREE.CylinderGeometry(0.05 + margin, 0.05 + margin, 0.8 + margin, 16);
+        const pHoriz = createPart(pHorizGeo, this.periscopeGroup, new THREE.Vector3(0.2, this.bodyRadius + 0.2, 0));
+        pHoriz.rotation.set(Math.PI/2, 0, Math.PI/2);
+    }
+
+    // Public API to enable/disable shield
+    showShield(enabled) {
+        this._shieldEnabled = !!enabled;
+        if (this.shieldParts) {
+            this.shieldParts.forEach(p => p.visible = !!this._shieldEnabled);
         }
     }
 

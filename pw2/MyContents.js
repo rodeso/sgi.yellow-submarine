@@ -552,6 +552,7 @@ class MyContents  {
 
         // Create and add submarine
         this.submarine = new MySubmarine();
+        this.submarine.app = this.app;
         // Enable shadows on all submarine meshes
         this.submarine.traverse((child) => {
             if (child.isMesh) {
@@ -1464,26 +1465,64 @@ class MyContents  {
         this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
         this.raycaster.setFromCamera(this.pointer, this.app.camera);
-        const intersects = this.raycaster.intersectObjects(this.app.scene.children, true);
+        // Only allow clicks on the submarine and the plane mesh. Keep plane spawn behavior.
+        const pickTargets = [];
+        if (this.planeMesh) pickTargets.push(this.planeMesh);
+        if (this.submarine) pickTargets.push(this.submarine);
+        const intersects = this.raycaster.intersectObjects(pickTargets, true);
         if (intersects && intersects.length > 0) {
             const firstHit = intersects[0];
             if (firstHit && firstHit.object === this.planeMesh) {
                 this._spawnSandPuff(firstHit.point);
+                // clicking plane shouldn't select arbitrary scene objects
+                this._clearSelection();
+                return;
             }
 
-            let picked = intersects[0].object;
-            
-            // climb up to find a meaningful top-level object that is direct child of flock.group, fishGroup, coralsGroup, rocksGroup, bubblesGroup, starfishGroup or scene
-            const targetParents = [this.flock.group, this.fishGroup, this.coralsGroup, this.rocksGroup, this.bubblesGroup, this.starfishGroup, this.app.scene];
-            
-            while (picked && picked.parent && !targetParents.includes(picked.parent)) {
-                picked = picked.parent;
+            // Helper: determine if an object is a descendant of `root`
+            const isDescendantOf = (root, obj) => {
+                while (obj) {
+                    if (obj === root) return true;
+                    obj = obj.parent;
+                }
+                return false;
+            };
+
+            // Debug: log intersected objects for pointer picking
+            try {
+                const hits = intersects.map((h) => ({
+                    name: h.object && (h.object.name || h.object.type || (h.object.constructor && h.object.constructor.name)),
+                    uuid: h.object && h.object.uuid,
+                    distance: h.distance
+                }));
+                console.log('Pointer intersects:', hits);
+            } catch (e) { /* ignore logging errors */ }
+
+            // If any intersect belongs to the submarine (descendant), toggle shield
+            let toggled = false;
+            for (let i = 0; i < intersects.length; i++) {
+                const obj = intersects[i].object;
+                if (this.submarine && isDescendantOf(this.submarine, obj)) {
+                    try {
+                        if (typeof this.submarine.showShield === 'function') {
+                            const prev = !!this.submarine._shieldEnabled;
+                            this.submarine.showShield(!prev);
+                            console.log(`Submarine shield toggled from ${prev} -> ${!prev}`);
+                            toggled = true;
+                        }
+                    } catch (e) { /* ignore */ }
+                    break;
+                }
             }
-            
-            console.log('Selected:', picked.constructor.name, 'Type:', picked.type);
-            
-            if (!picked) picked = intersects[0].object;
-            this._setSelected(picked);
+
+            if (toggled) {
+                // Keep selection cleared and avoid material changes
+                this._clearSelection();
+                return;
+            }
+
+            // No relevant hits: clear selection
+            this._clearSelection();
         } else {
             this._clearSelection();
         }

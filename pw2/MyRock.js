@@ -9,6 +9,8 @@ class MyRock extends THREE.Object3D {
      */
     constructor(options = {}) {
         super();
+        // Per-rock seed for procedural deformation. Use provided options.seed for deterministic shapes.
+        this._shapeSeed = (options.seed !== undefined) ? options.seed : Math.floor(Math.random() * 100000);
         this.type = 'Group';
         const size = options.size || 1;
         const detail = options.detail || 2;  // tessellation segments
@@ -25,8 +27,8 @@ class MyRock extends THREE.Object3D {
             const x = posArray[i];
             const y = posArray[i + 1];
             const z = posArray[i + 2];
-            // Add organic roughness using hash-based noise
-            const noise = this._perlinLike(x * 2, y * 2, z * 2, 0) * 0.15;
+            // Add organic roughness using hash-based noise. Use per-rock seed so each rock differs.
+            const noise = this._perlinLike(x * 2, y * 2, z * 2, this._shapeSeed) * 0.15;
             posArray[i] += noise * size;
             posArray[i + 1] += noise * size;
             posArray[i + 2] += noise * size;
@@ -45,16 +47,17 @@ class MyRock extends THREE.Object3D {
         // Use provided textures if available, otherwise use shared procedural
         const colorMap = rockTexture || MyRock._sharedColorTex;
         const bumpMap = bumpTexture || MyRock._sharedBumpTex;
+        const isShared = !rockTexture && !bumpTexture;
 
-        // Configure texture wrapping and filtering
-        if (colorMap) {
+        // Configure texture wrapping and filtering (only needed once for shared)
+        if (colorMap && !colorMap.wrapS) {
             colorMap.wrapS = THREE.RepeatWrapping;
             colorMap.wrapT = THREE.RepeatWrapping;
             colorMap.repeat.set(2, 2);
             colorMap.minFilter = THREE.LinearMipMapLinearFilter;
             colorMap.generateMipmaps = true;
         }
-        if (bumpMap) {
+        if (bumpMap && !bumpMap.wrapS) {
             bumpMap.wrapS = THREE.RepeatWrapping;
             bumpMap.wrapT = THREE.RepeatWrapping;
             bumpMap.repeat.set(2, 2);
@@ -62,16 +65,34 @@ class MyRock extends THREE.Object3D {
             bumpMap.generateMipmaps = true;
         }
 
-        // Create material with bump map for surface detail
-        const rockMat = new THREE.MeshStandardMaterial({
-            color: 0x6b6b6b,
-            map: colorMap,
-            bumpMap: bumpMap,
-            bumpScale: 0.3,
-            roughness: 0.8,
-            metalness: 0.1,
-            side: THREE.DoubleSide
-        });
+        let rockMat;
+        
+        // If using default shared textures, reuse a shared material instance
+        if (isShared) {
+            if (!MyRock._sharedMaterial) {
+                MyRock._sharedMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x6b6b6b,
+                    map: MyRock._sharedColorTex,
+                    bumpMap: MyRock._sharedBumpTex,
+                    bumpScale: 0.3,
+                    roughness: 0.8,
+                    metalness: 0.1,
+                    side: THREE.DoubleSide
+                });
+            }
+            rockMat = MyRock._sharedMaterial;
+        } else {
+            // Custom textures require a unique material
+            rockMat = new THREE.MeshStandardMaterial({
+                color: 0x6b6b6b,
+                map: colorMap,
+                bumpMap: bumpMap,
+                bumpScale: 0.3,
+                roughness: 0.8,
+                metalness: 0.1,
+                side: THREE.DoubleSide
+            });
+        }
 
         const rockMesh = new THREE.Mesh(rockGeom, rockMat);
         this.add(rockMesh);
@@ -83,6 +104,13 @@ class MyRock extends THREE.Object3D {
     // Apply Perlin noise shader for organic color variation
     applyNoiseShader() {
         if (!this.rockMesh) return;
+        
+        // If we are using a shared material, we must clone it before modifying it with a shader
+        // to avoid applying the shader to ALL rocks.
+        if (this.rockMesh.material === MyRock._sharedMaterial) {
+            this.rockMesh.material = this.rockMesh.material.clone();
+            this.originalMaterial = this.rockMesh.material;
+        }
         
         // Save original material if not already saved
         if (!this.originalMaterial) {
