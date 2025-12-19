@@ -1297,7 +1297,6 @@ class MyContents  {
         const totalTime = now() - frameStart;
         const perf = this._perfSamples;
         perf.frame++;
-        perf.caustics += causticsTime;
         perf.flock += flockTime;
         perf.coral += coralTime;
         perf.vent += ventTime;
