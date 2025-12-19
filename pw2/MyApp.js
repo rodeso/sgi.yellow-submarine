@@ -8,6 +8,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { PeriscopePass } from '../lib/jsm/postprocessing/PeriscopePass.js';
+import { TextOverlayPass } from '../lib/jsm/postprocessing/TextOverlayPass.js';
+import { PeriscopeTextures } from './PeriscopeTextures.js';
+import { TextRenderer } from './TextRenderer.js';
 
 /**
  * This class contains the application object
@@ -47,6 +51,29 @@ class MyApp  {
             aperture: 0.025,
             focusRange: 1.5,
             maxblur: 0.002
+        }
+        
+        // Periscope (submarine camera) composer and parameters
+        this.periscopeComposer = null
+        this.periscopeBokehPass = null
+        this.periscopePass = null
+        this.textOverlayPass = null
+        this.periscopeEnabled = true
+        this.periscopeTextRenderer = null
+        this.periscopeParams = {
+            tintColor: new THREE.Vector3(1.3, 1.7, 0), // greenish-yellow
+            tintStrength: 0.7,
+            vignetteSize: 0.4,  // Smaller circle for realistic periscope view
+            vignetteSoftness: 0.1,  // Sharper edge
+            scratchesIntensity: 0.7,
+            crosshairIntensity: 0.4,
+            textIntensity: 1.0,
+            textPosition: [0.05, 0.65],  // x, y position for text overlay
+            textScale: [0.4, 0.15],      // width, height for text overlay
+            dofFocus: 3.0,
+            dofAperture: 0.025,
+            dofFocusRange: 1.5,
+            dofMaxBlur: 0.003
         }
         this._renderPerf = {
             frame: 0,
@@ -117,7 +144,7 @@ class MyApp  {
         document.body.appendChild(this.stats.dom)
 
         this.initCameras();
-        this.setActiveCamera('Free-Fly')
+        this.setActiveCamera('Submarine')
 
         // Create a renderer with Antialiasing
         this.renderer = new THREE.WebGLRenderer({antialias:true});
@@ -172,7 +199,7 @@ class MyApp  {
      * Initialize post-processing composer with depth of field effect
      */
     initPostProcessing() {
-        // Create composer
+        // Create composer for Free-Fly camera
         this.composer = new EffectComposer(this.renderer);
         
         // Add render pass
@@ -193,6 +220,74 @@ class MyApp  {
         // Add output pass to handle proper tone mapping and color space conversion
         const outputPass = new OutputPass();
         this.composer.addPass(outputPass);
+    }
+    
+    /**
+     * Initialize periscope composer for submarine camera
+     */
+    initPeriscopeComposer() {
+        // Generate procedural textures for periscope
+        const scratchesTexture = PeriscopeTextures.generateScratchesTexture();
+        const crosshairTexture = PeriscopeTextures.generateCrosshairTexture();
+        
+        // Create text renderer for coordinates display
+        this.periscopeTextRenderer = new TextRenderer(512, 128);
+        this.periscopeTextRenderer.updateText('X: 0.0\nY: 0.0\nZ: 0.0\nAngle: 0°');
+        
+        // Get submarine camera
+        const submarineCamera = this.cameras['Submarine'];
+        if (!submarineCamera) {
+            console.warn('Submarine camera not found, cannot initialize periscope composer');
+            return;
+        }
+        
+        // Create composer for submarine camera
+        this.periscopeComposer = new EffectComposer(this.renderer);
+        
+        // Add render pass
+        const renderPass = new RenderPass(this.scene, submarineCamera);
+        this.periscopeComposer.addPass(renderPass);
+        
+        // Add Bokeh (Depth of Field) pass for periscope
+        this.periscopeBokehPass = new BokehPass(this.scene, submarineCamera, {
+            focus: this.periscopeParams.dofFocus,
+            aperture: this.periscopeParams.dofAperture,
+            focusRange: this.periscopeParams.dofFocusRange,
+            maxblur: this.periscopeParams.dofMaxBlur,
+            width: window.innerWidth,
+            height: window.innerHeight
+        });
+        this.periscopeComposer.addPass(this.periscopeBokehPass);
+        
+        // Add periscope pass (tint, scratches, crosshair, vignette)
+        this.periscopePass = new PeriscopePass(
+            scratchesTexture, 
+            crosshairTexture, 
+            {
+                tintColor: this.periscopeParams.tintColor,
+                tintStrength: this.periscopeParams.tintStrength,
+                vignetteSize: this.periscopeParams.vignetteSize,
+                vignetteSoftness: this.periscopeParams.vignetteSoftness,
+                scratchesIntensity: this.periscopeParams.scratchesIntensity,
+                crosshairIntensity: this.periscopeParams.crosshairIntensity
+            }
+        );
+        this.periscopeComposer.addPass(this.periscopePass);
+        
+        // Add text overlay pass (renders text on top of everything)
+        this.textOverlayPass = new TextOverlayPass(
+            this.periscopeTextRenderer.getTexture(),
+            {
+                textIntensity: this.periscopeParams.textIntensity,
+                textPosition: this.periscopeParams.textPosition,
+                textScale: this.periscopeParams.textScale
+            }
+        );
+        this.periscopeComposer.addPass(this.textOverlayPass);
+        
+        // Add output pass
+        const outputPass = new OutputPass();
+        this.periscopeComposer.addPass(outputPass);
     }
 
     /**
@@ -267,6 +362,14 @@ class MyApp  {
                 this.composer.passes[0].camera = this.activeCamera;
                 this.bokehPass.camera = this.activeCamera;
             }
+            
+            // Update periscope composer camera if switching to/from submarine
+            if (this.periscopeComposer && this.activeCameraName === 'Submarine') {
+                this.periscopeComposer.passes[0].camera = this.activeCamera;
+                if (this.periscopeBokehPass) {
+                    this.periscopeBokehPass.camera = this.activeCamera;
+                }
+            }
         }
     }
 
@@ -282,6 +385,11 @@ class MyApp  {
             // Update composer size if it exists
             if (this.composer) {
                 this.composer.setSize(window.innerWidth, window.innerHeight);
+            }
+            
+            // Update periscope composer size if it exists
+            if (this.periscopeComposer) {
+                this.periscopeComposer.setSize(window.innerWidth, window.innerHeight);
             }
         }
     }
@@ -334,10 +442,23 @@ class MyApp  {
 
         // render the scene
         const renderStart = now();
-        // Use composer for Free-Fly camera with DOF enabled, otherwise use regular renderer
-        if (this.dofEnabled && this.activeCameraName === 'Free-Fly' && this.composer) {
+        // Use appropriate composer based on active camera
+        if (this.activeCameraName === 'Submarine' && this.periscopeEnabled && this.periscopeComposer) {
+            // Update periscope text with submarine coordinates
+            if (this.periscopeTextRenderer && this.contents && this.contents.submarine) {
+                const submarine = this.contents.submarine;
+                const position = submarine.position;
+                const rotation = submarine.rotation;
+                const text = this.periscopeTextRenderer.formatCoordinates(position, rotation);
+                this.periscopeTextRenderer.updateText(text);
+            }
+            // Use periscope composer for submarine camera (includes DOF, tint, scratches, crosshair, vignette)
+            this.periscopeComposer.render();
+        } else if (this.dofEnabled && this.activeCameraName === 'Free-Fly' && this.composer) {
+            // Use composer for Free-Fly camera with DOF enabled
             this.composer.render();
         } else {
+            // Regular rendering for other cameras or when effects are disabled
             this.renderer.render(this.scene, this.activeCamera);
         }
         renderTime += now() - renderStart;

@@ -24,9 +24,9 @@ class MyContents  {
         this.app = app
     this.wireframe = false
     // Enable BVH acceleration and collisions by default
-    this.enableBVH = true;
+    this.enableBVH = false;
     this.showBVHHelper = false;
-    this.enableCollisions = true;
+    this.enableCollisions = false;
 
         // obstacle list for simple collision detection
         this._obstacles = [];
