@@ -240,9 +240,10 @@ class MyContents  {
         
 
         // plane related attributes (seafloor)
-        this.diffusePlaneColor = "#997755"  // Sandy brown
-        this.specularPlaneColor = "#6b5d50"  // Muted sand specular
-        this.planeShininess = 20  // low shine for sand
+    // Make the seafloor a bit more yellow / warm by default
+    this.diffusePlaneColor = "#e0c08a"  // Warmer yellow-sand
+    this.specularPlaneColor = "#8f7a55"  // Slightly warmer specular
+    this.planeShininess = 20  // low shine for sand
 
         this.planeMaterial = new THREE.MeshStandardMaterial( {
             color: this.diffusePlaneColor,
@@ -250,8 +251,9 @@ class MyContents  {
             normalMap: this.sandNormal,
             normalScale: new THREE.Vector2(0.5, 0.5),
             displacementMap: this.sandDisplacement,
-            displacementScale: 0.02,
-            displacementBias: -0.5 * 0.02, // center displacement so scaling doesn't shift the floor up
+            // Increased default displacement so the seafloor has more visible relief
+            displacementScale: 0.6,
+            displacementBias: -0.5 * 0.6, // center displacement so scaling doesn't shift the floor up
             roughness: 0.85,
             metalness: 0.0,
             side: THREE.DoubleSide
