@@ -56,7 +56,7 @@ class MyGuiInterface  {
             sandRepeat: 6,
             roughness: 0.8,
             normalScale: 0.5,
-            displacementScale: 0.02,
+            displacementScale: 0.4,
             updateMaterial: () => {
                 const ground = this.contents.ground || this.contents.planeMesh;
                 if (ground && ground.material) {
@@ -82,7 +82,7 @@ class MyGuiInterface  {
         seafloorFolder.add(seafloorGui, 'sandRepeat', 1, 20, 0.5).name('Texture Repeat').onChange(seafloorGui.updateMaterial);
         seafloorFolder.add(seafloorGui, 'roughness', 0.0, 1.0, 0.05).name('Roughness').onChange(seafloorGui.updateMaterial);
         seafloorFolder.add(seafloorGui, 'normalScale', 0.0, 2.0, 0.1).name('Normal Map Scale').onChange(seafloorGui.updateMaterial);
-        seafloorFolder.add(seafloorGui, 'displacementScale', 0.0, 0.4, 0.2).name('Displacement Scale').onChange(seafloorGui.updateMaterial);
+        seafloorFolder.add(seafloorGui, 'displacementScale', 0.0, 1, 0.05).name('Displacement Scale').onChange(seafloorGui.updateMaterial);
         seafloorFolder.close();
 
         // Camera folder
@@ -252,7 +252,7 @@ class MyGuiInterface  {
             });
         periscopeDofFolder.close();
         
-        periscopeFolder.open();
+        periscopeFolder.close();
         cameraFolder.open();
 
         // Spot Light folder
@@ -486,7 +486,7 @@ class MyGuiInterface  {
                 this.contents.submarine.updateShieldParams(undefined, value);
             }
         });
-        shieldFolder.open();
+        shieldFolder.close();
     }
 }
 

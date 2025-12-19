@@ -12,7 +12,8 @@ class MySubmarine extends THREE.Object3D {
         this.maxForwardSpeed = 5;
         this.verticalSpeed = 0;
         this.maxVerticalSpeed = 3;
-        this.rotationSpeed = 0.03; // radians per frame when turning
+        this.yawSpeed = 0; // Current yaw (turning) speed
+        this.maxYawSpeed = 0.03; // Maximum yaw speed (radians per frame)
         this.acceleration = 0.1;
         this.deceleration = 0.05;
 
@@ -268,12 +269,18 @@ class MySubmarine extends THREE.Object3D {
         // Apply vertical movement
         this.position.y += this.verticalSpeed * delta;
 
+        // Apply yaw rotation (turning)
+        this.rotation.y += this.yawSpeed;
+
         // Natural deceleration
         if (Math.abs(this.forwardSpeed) > 0) {
             this.forwardSpeed *= (1 - this.deceleration);
         }
         if (Math.abs(this.verticalSpeed) > 0) {
             this.verticalSpeed *= (1 - this.deceleration);
+        }
+        if (Math.abs(this.yawSpeed) > 0) {
+            this.yawSpeed *= (1 - this.deceleration);
         }
 
         // Animate warning light pulsation only if visible
@@ -439,10 +446,10 @@ class MySubmarine extends THREE.Object3D {
 
         // Turn Left/Right (A/D)
         if (keysPressed['a'] || keysPressed['A']) {
-            this.rotation.y += this.rotationSpeed;
+            this.yawSpeed = Math.min(this.maxYawSpeed, this.yawSpeed + this.acceleration * 0.01);
         }
         if (keysPressed['d'] || keysPressed['D']) {
-            this.rotation.y -= this.rotationSpeed;
+            this.yawSpeed = Math.max(-this.maxYawSpeed, this.yawSpeed - this.acceleration * 0.01);
         }
 
         // Up/Down (P/L)
