@@ -117,69 +117,6 @@ class MyRock extends THREE.Object3D {
             this.originalMaterial = this.rockMesh.material;
         }
 
-        const noiseVert = `
-            varying vec3 vPos;
-            void main() {
-                vPos = position;
-                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-            }
-        `;
-
-        const noiseFrag = `
-            uniform float colorAdjust;
-            varying vec3 vPos;
-            
-            // Hash-based noise
-            float hash(vec3 p) {
-                return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
-            }
-            
-            // Perlin-like noise
-            float noise(vec3 p) {
-                vec3 i = floor(p);
-                vec3 f = fract(p);
-                f = f * f * (3.0 - 2.0 * f);
-                
-                float n000 = hash(i + vec3(0, 0, 0));
-                float n100 = hash(i + vec3(1, 0, 0));
-                float n010 = hash(i + vec3(0, 1, 0));
-                float n110 = hash(i + vec3(1, 1, 0));
-                float n001 = hash(i + vec3(0, 0, 1));
-                float n101 = hash(i + vec3(1, 0, 1));
-                float n011 = hash(i + vec3(0, 1, 1));
-                float n111 = hash(i + vec3(1, 1, 1));
-                
-                float nx0 = mix(n000, n100, f.x);
-                float nx1 = mix(n010, n110, f.x);
-                float nxy0 = mix(nx0, nx1, f.y);
-                
-                float nx0z = mix(n001, n101, f.x);
-                float nx1z = mix(n011, n111, f.x);
-                float nxy1 = mix(nx0z, nx1z, f.y);
-                
-                return mix(nxy0, nxy1, f.z);
-            }
-            
-            void main() {
-                // Multi-scale noise for rocky appearance
-                float n1 = noise(vPos * 2.0);
-                float n2 = noise(vPos * 5.0);
-                float n3 = noise(vPos * 10.0);
-                
-                float rockyNoise = n1 * 0.5 + n2 * 0.3 + n3 * 0.2;
-                
-                // Vary color from dark grey to light grey based on noise
-                vec3 darkGrey = vec3(0.4, 0.39, 0.38);
-                vec3 lightGrey = vec3(0.6, 0.58, 0.56);
-                vec3 color = mix(darkGrey, lightGrey, rockyNoise);
-                
-                // Apply gamma correction adjustment when DOF is on
-                color = pow(color, vec3(colorAdjust));
-                
-                gl_FragColor = vec4(color, 1.0);
-            }
-        `;
-
         const shaderUniforms = {
             colorAdjust: { value: 1.0 }
         };
@@ -193,18 +130,6 @@ class MyRock extends THREE.Object3D {
 
         this.shaderMaterial = shaderMat;
         this.rockMesh.material = shaderMat;
-    }
-
-    // Disable shader (restore original material for selection)
-    disableShader() {
-        if (!this.rockMesh || !this.originalMaterial) return;
-        this.rockMesh.material = this.originalMaterial;
-    }
-
-    // Re-enable shader
-    enableShader() {
-        if (!this.rockMesh || !this.shaderMaterial) return;
-        this.rockMesh.material = this.shaderMaterial;
     }
 
     // Generate procedural rock color texture

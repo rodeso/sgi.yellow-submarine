@@ -566,10 +566,6 @@ class MyContents  {
             rock.position.set(ventPos.x + ox, 0.0, ventPos.z + oz);
             rock.rotation.y = Math.random() * Math.PI * 2;
             rock.traverse((child)=>{ if(child.isMesh){ child.castShadow = true; child.receiveShadow = true; } });
-            // Ensure vent rocks keep the default procedural material (do not use the shader variant)
-            if (rock && typeof rock.disableShader === 'function') {
-                try { rock.disableShader(); } catch (e) { /* ignore */ }
-            }
             this.rocksGroup.add(rock);
         }
         this.ventsGroup.add(this.hydroVent);
@@ -951,9 +947,6 @@ class MyContents  {
         rock.rotation.x = Math.random() * Math.PI;
         rock.rotation.y = Math.random() * Math.PI;
         rock.rotation.z = Math.random() * Math.PI;
-        
-        // Don't apply shader - using procedural texture instead for shadow support
-        // Shader version: rock.applyNoiseShader();
         
         // Enable shadows and build BVH for rock meshes
         rock.traverse((child) => {
@@ -1395,8 +1388,6 @@ class MyContents  {
             const firstHit = intersects[0];
             if (firstHit && firstHit.object === this.planeMesh) {
                 this._spawnSandPuff(firstHit.point);
-                // clicking plane shouldn't select arbitrary scene objects
-                this._clearSelection();
                 return;
             }
 
@@ -1437,67 +1428,9 @@ class MyContents  {
             }
 
             if (toggled) {
-                // Keep selection cleared and avoid material changes
-                this._clearSelection();
                 return;
             }
-
-            // No relevant hits: clear selection
-            this._clearSelection();
-        } else {
-            this._clearSelection();
         }
-    }
-
-    _setSelected(obj) {
-        if (this._selected === obj) return;
-        this._clearSelection();
-        if (!obj) return;
-        
-        // If selecting a rock, disable its shader to show standard material
-        if (obj.constructor.name === 'MyRock' && obj.disableShader) {
-            obj.disableShader();
-        }
-        
-        // highlight meshes under obj
-        obj.traverse((o) => {
-            if (o.isMesh) {
-                if (!o.userData._prevMaterial) {
-                    o.userData._prevMaterial = o.material;
-                }
-                try {
-                    const mat = o.material.clone ? o.material.clone() : o.material;
-                    if (mat && mat.emissive !== undefined) {
-                        mat.emissive = (mat.emissive || new THREE.Color()).clone();
-                        mat.emissive.setHex(0xff4444);
-                    } else if (mat && mat.color) {
-                        mat.color = mat.color.clone();
-                        mat.color.lerp(new THREE.Color(0xff4444), 0.5);
-                    }
-                    o.material = mat;
-                } catch (e) {
-                    // fallback: do nothing
-                }
-            }
-        });
-        this._selected = obj;
-    }
-
-    _clearSelection() {
-        if (!this._selected) return;
-        this._selected.traverse((o) => {
-            if (o.isMesh && o.userData && o.userData._prevMaterial) {
-                try { o.material = o.userData._prevMaterial; } catch (e) {}
-                delete o.userData._prevMaterial;
-            }
-        });
-        
-        // If deselecting a rock, re-enable its shader
-        if (this._selected.constructor.name === 'MyRock' && this._selected.enableShader) {
-            this._selected.enableShader();
-        }
-        
-        this._selected = null;
     }
 
     _spawnSandPuff(point) {
