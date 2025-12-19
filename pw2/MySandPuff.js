@@ -19,13 +19,13 @@ class MySandPuff {
         this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
 
         this.material = new THREE.PointsMaterial({
-            size: 0.12,
+            size: 0.041,
             map: MySandPuff._buildSprite(),
             transparent: true,
             opacity: 0.9,
             depthWrite: false,
             blending: THREE.NormalBlending,
-            color: new THREE.Color(0xd6c19b),
+            color: new THREE.Color(0x997755),
             sizeAttenuation: true
         });
 
