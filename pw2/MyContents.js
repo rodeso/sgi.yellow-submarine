@@ -58,7 +58,6 @@ class MyContents  {
         this._lastLogTime = (typeof performance !== 'undefined') ? performance.now() : Date.now();
         this._perfSamples = {
             frame: 0,
-            caustics: 0,
             flock: 0,
             coral: 0,
             vent: 0,
@@ -223,18 +222,7 @@ class MyContents  {
         });
 
 
-        // create animated caustics texture
-        this._causticCanvas = document.createElement('canvas');
-        this._causticCanvas.width = 256;
-        this._causticCanvas.height = 256;
-        this._causticCtx = this._causticCanvas.getContext('2d');
-        this.causticsTexture = new THREE.CanvasTexture(this._causticCanvas);
-        this.causticsTexture.wrapS = THREE.RepeatWrapping;
-        this.causticsTexture.wrapT = THREE.RepeatWrapping;
-        this.causticsTexture.repeat.set(4, 4);
-        // throttle caustics updates (ms) to avoid uploading texture every frame
-        this._causticUpdateIntervalMs = 120; // ~8 updates/sec
-        this._lastCausticUpdate = 0;
+    // caustics generation removed (not used)
 
 
         
@@ -1129,8 +1117,7 @@ class MyContents  {
     update() {
         const now = () => (typeof performance !== 'undefined') ? performance.now() : Date.now();
         const frameStart = now();
-        let causticsTime = 0;
-        let flockTime = 0;
+    let flockTime = 0;
         let coralTime = 0;
         let ventTime = 0;
         let marineSnowTime = 0;
@@ -1141,44 +1128,7 @@ class MyContents  {
         const delta = (this.app && this.app.timePaused) ? 0 : this._clock.getDelta();
         const elapsed = (this.app && this.app.timePaused) ? this._clock.elapsedTime : this._clock.elapsedTime;
 
-        // update animated caustics texture for seafloor (throttled)
-        const causticsStart = now();
-        try {
-            if (this._causticCtx && this.causticsTexture) {
-                const nowMs = (typeof performance !== 'undefined') ? performance.now() : Date.now();
-                if (!this._lastCausticUpdate) this._lastCausticUpdate = 0;
-                if ((nowMs - this._lastCausticUpdate) >= this._causticUpdateIntervalMs) {
-                    const t = nowMs * 0.0005;
-                    const w = this._causticCanvas.width;
-                    const h = this._causticCanvas.height;
-                    const ctx = this._causticCtx;
-                    ctx.fillStyle = '#111111';
-                    ctx.fillRect(0, 0, w, h);
-                    for (let i = 0; i < 8; i++) {
-                        ctx.strokeStyle = `rgba(200,220,255,${0.15 + (i % 3) * 0.08})`;
-                        ctx.lineWidth = 2 + (i % 3);
-                        ctx.beginPath();
-                        for (let x = 0; x < w; x += 5) {
-                            const y = h * 0.5 + Math.sin((x * 0.02) + t * (0.8 + i * 0.1) + i * 1.5) * 15;
-                            if (x === 0) ctx.moveTo(x, y);
-                            else ctx.lineTo(x, y);
-                        }
-                        ctx.stroke();
-                    }
-                    for (let i = 0; i < 4; i++) {
-                        const cx = (Math.sin(t * (0.6 + i * 0.15)) * 0.5 + 0.5) * w;
-                        const cy = (Math.cos(t * (0.5 + i * 0.12)) * 0.5 + 0.5) * h;
-                        ctx.fillStyle = `rgba(200,220,255,${0.1})`;
-                        ctx.beginPath();
-                        ctx.arc(cx, cy, 30 + (i % 2) * 10, 0, Math.PI * 2);
-                        ctx.fill();
-                    }
-                    this.causticsTexture.needsUpdate = true;
-                    this._lastCausticUpdate = nowMs;
-                }
-            }
-        } catch (e) {}
-        causticsTime = now() - causticsStart;
+    // caustics update disabled
 
         const flockStart = now();
         if (this.flock) this.flock.update(delta);
@@ -1359,7 +1309,7 @@ class MyContents  {
         if (perf.frame % 120 === 0) {
             const denom = perf.frame;
             console.info('[Perf][Contents]',
-                'caustics:', (perf.caustics / denom).toFixed(3), 'ms',
+        // caustics timing removed
                 'flock:', (perf.flock / denom).toFixed(3), 'ms',
                 'coral:', (perf.coral / denom).toFixed(3), 'ms',
                 'vent:', (perf.vent / denom).toFixed(3), 'ms',
@@ -1369,7 +1319,6 @@ class MyContents  {
                 'instCoral:', (perf.instancedCoral / denom).toFixed(3), 'ms',
                 'total:', (perf.total / denom).toFixed(3), 'ms');
             perf.frame = 0;
-            perf.caustics = 0;
             perf.flock = 0;
             perf.coral = 0;
             perf.vent = 0;
