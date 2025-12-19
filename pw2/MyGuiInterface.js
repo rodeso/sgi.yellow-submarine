@@ -143,7 +143,109 @@ class MyGuiInterface  {
                 }
             });
         
-        dofFolder.open();
+        dofFolder.close();
+        
+        // Periscope HUD controls (only for Submarine camera)
+        const periscopeFolder = cameraFolder.addFolder('Periscope HUD (Submarine only)');
+        periscopeFolder.add(this.app, 'periscopeEnabled').name('Enable Periscope HUD');
+        
+        // Tint controls
+        const tintFolder = periscopeFolder.addFolder('Color Tint');
+        tintFolder.add(this.app.periscopeParams.tintColor, 'x', 0.0, 2.0, 0.01)
+            .name('Red Channel')
+            .onChange((value) => {
+                if (this.app.periscopePass) {
+                    this.app.periscopePass.uniforms['tintColor'].value.x = value;
+                }
+            });
+        tintFolder.add(this.app.periscopeParams.tintColor, 'y', 0.0, 2.0, 0.01)
+            .name('Green Channel')
+            .onChange((value) => {
+                if (this.app.periscopePass) {
+                    this.app.periscopePass.uniforms['tintColor'].value.y = value;
+                }
+            });
+        tintFolder.add(this.app.periscopeParams.tintColor, 'z', 0.0, 2.0, 0.01)
+            .name('Blue Channel')
+            .onChange((value) => {
+                if (this.app.periscopePass) {
+                    this.app.periscopePass.uniforms['tintColor'].value.z = value;
+                }
+            });
+        tintFolder.add(this.app.periscopeParams, 'tintStrength', 0.0, 1.0, 0.01)
+            .name('Tint Strength')
+            .onChange((value) => {
+                if (this.app.periscopePass) {
+                    this.app.periscopePass.uniforms['tintStrength'].value = value;
+                }
+            });
+        tintFolder.close();
+        
+        // Vignette controls
+        periscopeFolder.add(this.app.periscopeParams, 'vignetteSize', 0.1, 1.0, 0.01)
+            .name('Vignette Size')
+            .onChange((value) => {
+                if (this.app.periscopePass) {
+                    this.app.periscopePass.uniforms['vignetteSize'].value = value;
+                }
+            });
+        periscopeFolder.add(this.app.periscopeParams, 'vignetteSoftness', 0.0, 0.3, 0.01)
+            .name('Vignette Softness')
+            .onChange((value) => {
+                if (this.app.periscopePass) {
+                    this.app.periscopePass.uniforms['vignetteSoftness'].value = value;
+                }
+            });
+        
+        // Overlay intensity controls
+        periscopeFolder.add(this.app.periscopeParams, 'scratchesIntensity', 0.0, 1.0, 0.01)
+            .name('Scratches Intensity')
+            .onChange((value) => {
+                if (this.app.periscopePass) {
+                    this.app.periscopePass.uniforms['scratchesIntensity'].value = value;
+                }
+            });
+        periscopeFolder.add(this.app.periscopeParams, 'crosshairIntensity', 0.0, 1.0, 0.01)
+            .name('Crosshair Intensity')
+            .onChange((value) => {
+                if (this.app.periscopePass) {
+                    this.app.periscopePass.uniforms['crosshairIntensity'].value = value;
+                }
+            });
+        
+        // Periscope DOF controls
+        const periscopeDofFolder = periscopeFolder.addFolder('Depth of Field');
+        periscopeDofFolder.add(this.app.periscopeParams, 'dofFocus', 0.1, 50.0, 0.1)
+            .name('Focus Distance')
+            .onChange((value) => {
+                if (this.app.periscopeBokehPass) {
+                    this.app.periscopeBokehPass.uniforms['focus'].value = value;
+                }
+            });
+        periscopeDofFolder.add(this.app.periscopeParams, 'dofFocusRange', 0.0, 10.0, 0.1)
+            .name('Focus Range')
+            .onChange((value) => {
+                if (this.app.periscopeBokehPass) {
+                    this.app.periscopeBokehPass.uniforms['focusRange'].value = value;
+                }
+            });
+        periscopeDofFolder.add(this.app.periscopeParams, 'dofAperture', 0.0, 0.1, 0.001)
+            .name('Aperture')
+            .onChange((value) => {
+                if (this.app.periscopeBokehPass) {
+                    this.app.periscopeBokehPass.uniforms['aperture'].value = value;
+                }
+            });
+        periscopeDofFolder.add(this.app.periscopeParams, 'dofMaxBlur', 0.0, 0.01, 0.0001)
+            .name('Max Blur')
+            .onChange((value) => {
+                if (this.app.periscopeBokehPass) {
+                    this.app.periscopeBokehPass.uniforms['maxblur'].value = value;
+                }
+            });
+        periscopeDofFolder.close();
+        
+        periscopeFolder.open();
         cameraFolder.open();
 
         // Spot Light folder

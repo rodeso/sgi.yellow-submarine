@@ -24,6 +24,9 @@ if (typeof window !== 'undefined') {
 // initialize post-processing effects
 app.initPostProcessing();
 
+// initialize periscope composer for submarine camera
+app.initPeriscopeComposer();
+
 // create the gui interface object
 let gui = new MyGuiInterface(app)
 // set the contents object in the gui interface object
