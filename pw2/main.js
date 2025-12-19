@@ -15,6 +15,12 @@ contents.init()
 // hooks the contents object in the application object
 app.setContents(contents);
 
+// Expose app and contents to the dev console for debugging (convenience)
+if (typeof window !== 'undefined') {
+	window.app = app;
+	window.contents = contents;
+}
+
 // initialize post-processing effects
 app.initPostProcessing();
 

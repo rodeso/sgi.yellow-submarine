@@ -312,55 +312,10 @@ export class MyCoral extends THREE.Group {
         branchInst.instanceMatrix.needsUpdate = true;
         g.add(branchInst);
 
-        // If this coral was flagged to use a Perlin-noise shader, replace branch material
-        if (this.userData && this.userData.noise) {
-            try {
-                const shaderUniforms = {
-                    uTime: { value: 0.0 },
-                    uColor: { value: new THREE.Color(hexColor) },
-                    uMap: { value: this.userData.texture || null }
-                };
-                const noiseVert = `
-                    varying vec2 vUv;
-                    void main() {
-                        vUv = uv;
-                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-                    }
-                `;
-                const noiseFrag = `
-                    varying vec2 vUv;
-                    uniform float uTime;
-                    uniform vec3 uColor;
-                    uniform sampler2D uMap;
-                    // Simple 2D noise (hash) - not full Perlin but good for subtle variation
-                    float hash(vec2 p) { p = vec2(dot(p, vec2(127.1,311.7)), dot(p, vec2(269.5,183.3))); return -1.0 + 2.0 * fract(sin(p.x+p.y) * 43758.5453123); }
-                    float noise(vec2 p) {
-                        vec2 i = floor(p);
-                        vec2 f = fract(p);
-                        float a = hash(i + vec2(0.0,0.0));
-                        float b = hash(i + vec2(1.0,0.0));
-                        float c = hash(i + vec2(0.0,1.0));
-                        float d = hash(i + vec2(1.0,1.0));
-                        vec2 u = f*f*(3.0-2.0*f);
-                        return mix(a, b, u.x) + (c - a)*u.y*(1.0 - u.x) + (d - b)*u.x*u.y;
-                    }
-                    void main() {
-                        vec2 uv = vUv * 3.0;
-                        float n = noise(uv + uTime * 0.1);
-                        vec3 base = uColor;
-                        vec4 tex = texture2D(uMap, vUv);
-                        vec3 col = mix(base, tex.rgb, 0.6) + n * 0.08;
-                        gl_FragColor = vec4(col, 1.0);
-                    }
-                `;
-                const shaderMat = new THREE.ShaderMaterial({
-                    uniforms: shaderUniforms,
-                    vertexShader: noiseVert,
-                    fragmentShader: noiseFrag
-                });
-                branchInst.material = shaderMat;
-            } catch (e) {}
-        }
+        // NOTE: Perlin/noise color shader removed by request — do not replace
+        // the branch material with a ShaderMaterial here. Color variation should
+        // be handled via the standard material (vertex colors / textures) or
+        // via explicit, opt-in calls to `applyNoiseShader()` if re-enabled.
 
         // Leaves instanced mesh (if any)
         if (leafMatrices.length > 0) {
@@ -415,13 +370,39 @@ export class MyCoral extends THREE.Group {
                     const y = p[ix + 1];
                     // cylinder translated so base at y==0 and top at y==height
                     if (y <= 0.001 || y >= (height - 0.001)) {
+                        // preserve original normal Y sign so we can fallback to a sensible up/down
+                        const origNy = n[ix + 1];
                         let nx = p[ix + 0];
                         let nz = p[ix + 2];
                         const len = Math.hypot(nx, nz);
                         if (len > 1e-6) {
                             nx /= len; nz /= len;
-                        } else { nx = 0; nz = 0; }
-                        n[ix + 0] = nx; n[ix + 1] = 0; n[ix + 2] = nz;
+                            // set radial normal (caps should point outward at rim)
+                            n[ix + 0] = nx; n[ix + 1] = 0; n[ix + 2] = nz;
+                        } else {
+                            // degenerate: vertex sits on center of cap. Use up/down normal
+                            n[ix + 0] = 0; n[ix + 1] = (origNy >= 0 ? 1 : -1); n[ix + 2] = 0;
+                        }
+                    }
+                }
+                // Ensure all normals are unit-length and valid (no zeros/NaNs)
+                for (let j = 0; j < cnt; j++) {
+                    const ix = j * 3;
+                    let nx = n[ix + 0];
+                    let ny = n[ix + 1];
+                    let nz = n[ix + 2];
+                    if (!isFinite(nx) || !isFinite(ny) || !isFinite(nz)) {
+                        // fallback to up-normal
+                        nx = 0; ny = 1; nz = 0;
+                    }
+                    const len = Math.hypot(nx, ny, nz);
+                    if (len > 1e-6) {
+                        n[ix + 0] = nx / len;
+                        n[ix + 1] = ny / len;
+                        n[ix + 2] = nz / len;
+                    } else {
+                        // degenerate: set to up/down depending on original Y sign
+                        n[ix + 0] = 0; n[ix + 1] = 1; n[ix + 2] = 0;
                     }
                 }
                 normAttrC.needsUpdate = true;
@@ -546,55 +527,11 @@ export class MyCoral extends THREE.Group {
         }
     }
 
-    // Apply a simple Perlin-like noise shader to branch geometry for subtle natural variation
+    // Shader application disabled: do not change coral colors via a ShaderMaterial.
+    // Kept as a no-op so any external calls are safe but will not replace materials.
     applyNoiseShader() {
-        try {
-            // find instanced mesh for branches
-            let branchInst = null;
-            this.traverse(obj => { if (obj && obj.isInstancedMesh && obj.name === 'branches') branchInst = obj; });
-            if (!branchInst) return;
-            const hexColor = this.userData.color || 0xff8866;
-            const shaderUniforms = {
-                uTime: { value: 0.0 },
-                uColor: { value: new THREE.Color(hexColor) },
-                uMap: { value: this.userData.texture || null }
-            };
-            const noiseVert = `
-                varying vec2 vUv;
-                void main() {
-                    vUv = uv;
-                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-                }
-            `;
-            const noiseFrag = `
-                varying vec2 vUv;
-                uniform float uTime;
-                uniform vec3 uColor;
-                uniform sampler2D uMap;
-                float hash(vec2 p) { p = vec2(dot(p, vec2(127.1,311.7)), dot(p, vec2(269.5,183.3))); return -1.0 + 2.0 * fract(sin(p.x+p.y) * 43758.5453123); }
-                float noise(vec2 p) {
-                    vec2 i = floor(p);
-                    vec2 f = fract(p);
-                    float a = hash(i + vec2(0.0,0.0));
-                    float b = hash(i + vec2(1.0,0.0));
-                    float c = hash(i + vec2(0.0,1.0));
-                    float d = hash(i + vec2(1.0,1.0));
-                    vec2 u = f*f*(3.0-2.0*f);
-                    return mix(a, b, u.x) + (c - a)*u.y*(1.0 - u.x) + (d - b)*u.x*u.y;
-                }
-                void main() {
-                    vec2 uv = vUv * 3.0;
-                    float n = noise(uv + uTime * 0.1);
-                    vec3 base = uColor;
-                    vec4 tex = texture2D(uMap, vUv);
-                    vec3 col = mix(base, tex.rgb, 0.6) + n * 0.08;
-                    gl_FragColor = vec4(col, 1.0);
-                }
-            `;
-            const shaderMat = new THREE.ShaderMaterial({ uniforms: shaderUniforms, vertexShader: noiseVert, fragmentShader: noiseFrag });
-            branchInst.material = shaderMat;
-            this._coralShaderUniforms = shaderUniforms;
-        } catch (e) {}
+        // intentionally disabled per user request
+        return;
     }
 }
 

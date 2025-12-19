@@ -532,16 +532,15 @@ class MyContents  {
             this._mergeCoralLODs();
         } catch (e) { /* non-fatal */ }
 
+
         // spawn 5 starfish randomly using tessellated textured geometry
         for (let i = 0; i < 5; ++i) this.spawnRandomStarfish();
 
-        // Apply a Perlin-noise shader to the first coral to add subtle organic variation
-        try {
-            if (this.coralsGroup.children.length > 0) {
-                const first = this.coralsGroup.children[0];
-                if (first && typeof first.applyNoiseShader === 'function') first.applyNoiseShader();
-            }
-        } catch (e) {}
+        // Intentionally do NOT apply the Perlin-noise shader to any corals at startup.
+        // The previous behavior applied the shader only to the first coral; earlier
+        // this was temporarily changed to apply to all corals. The user requested the
+        // opposite (no automatic shader application), so we leave corals with their
+        // default materials and allow explicit runtime/manual application instead.
 
         // bubbles disabled: skip initial bubble spawn
         // for (let i = 0; i < this.initialBubbles; ++i) {

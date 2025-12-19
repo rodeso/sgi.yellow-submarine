@@ -51,7 +51,6 @@ class MyFlock {
 
   // BVH debug logging helpers
   this._lastBVHMode = false;
-  this._bvhLogCounter = 0;
     this._perfLogCounter = 0;
     this._perfSamples = {
       frame: 0,
@@ -430,7 +429,6 @@ class MyFlock {
     // spatial neighbor search - use BVH when available and enabled
     const useBVHGlobal = (this.app && this.app.contents && this.app.contents.enableBVH && this.bvhGeometry);
     if (useBVHGlobal !== this._lastBVHMode) {
-      console.info('[BVH] Neighbor search mode:', useBVHGlobal ? 'Accelerated' : 'Brute-force');
       this._lastBVHMode = useBVHGlobal;
     }
     if (useBVHGlobal) {
@@ -459,9 +457,6 @@ class MyFlock {
           cacheEntry.frame = this._frameId;
         }
         const neigh = cacheEntry.data;
-        if ((this._bvhLogCounter++ % 120 === 0)) {
-          console.debug(`[BVH] Boid ${i} has ${neigh.length} neighbors within ${this.perception.toFixed(2)}`);
-        }
         for (let idx of neigh) {
           if (idx === i) continue;
           const bj = this.boids[idx];
