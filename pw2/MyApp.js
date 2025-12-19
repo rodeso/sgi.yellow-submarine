@@ -231,8 +231,9 @@ class MyApp  {
         const crosshairTexture = PeriscopeTextures.generateCrosshairTexture();
         
         // Create text renderer for coordinates display
-        this.periscopeTextRenderer = new TextRenderer(512, 128);
-        this.periscopeTextRenderer.updateText('X: 0.0\nY: 0.0\nZ: 0.0\nAngle: 0°');
+        // Increase height to fit 4 lines of text (X, Y, Z, Angle)
+        this.periscopeTextRenderer = new TextRenderer(512, 256);
+        this.periscopeTextRenderer.updateText('X: 0.0\nY: 0.0\nZ: 0.0\nAngle: 0');
         
         // Get submarine camera
         const submarineCamera = this.cameras['Submarine'];
