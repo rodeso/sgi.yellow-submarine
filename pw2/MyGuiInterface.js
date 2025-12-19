@@ -206,10 +206,17 @@ class MyGuiInterface  {
                 }
             });
         periscopeFolder.add(this.app.periscopeParams, 'crosshairIntensity', 0.0, 1.0, 0.01)
-            .name('Crosshair Intensity')
+            .name('Scale/Reticle Intensity')
             .onChange((value) => {
                 if (this.app.periscopePass) {
                     this.app.periscopePass.uniforms['crosshairIntensity'].value = value;
+                }
+            });
+        periscopeFolder.add(this.app.periscopeParams, 'textIntensity', 0.0, 1.0, 0.01)
+            .name('Text Intensity')
+            .onChange((value) => {
+                if (this.app.periscopePass) {
+                    this.app.periscopePass.uniforms['textIntensity'].value = value;
                 }
             });
         

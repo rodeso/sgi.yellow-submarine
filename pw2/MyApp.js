@@ -9,7 +9,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PeriscopePass } from '../lib/jsm/postprocessing/PeriscopePass.js';
+import { TextOverlayPass } from '../lib/jsm/postprocessing/TextOverlayPass.js';
 import { PeriscopeTextures } from './PeriscopeTextures.js';
+import { TextRenderer } from './TextRenderer.js';
 
 /**
  * This class contains the application object
@@ -55,14 +57,19 @@ class MyApp  {
         this.periscopeComposer = null
         this.periscopeBokehPass = null
         this.periscopePass = null
+        this.textOverlayPass = null
         this.periscopeEnabled = true
+        this.periscopeTextRenderer = null
         this.periscopeParams = {
             tintColor: new THREE.Vector3(1.3, 1.7, 0), // greenish-yellow
             tintStrength: 0.7,
             vignetteSize: 0.4,  // Smaller circle for realistic periscope view
             vignetteSoftness: 0.1,  // Sharper edge
             scratchesIntensity: 0.7,
-            crosshairIntensity: 0.7,
+            crosshairIntensity: 0.4,
+            textIntensity: 1.0,
+            textPosition: [0.05, 0.65],  // x, y position for text overlay
+            textScale: [0.4, 0.15],      // width, height for text overlay
             dofFocus: 3.0,
             dofAperture: 0.025,
             dofFocusRange: 1.5,
@@ -223,6 +230,10 @@ class MyApp  {
         const scratchesTexture = PeriscopeTextures.generateScratchesTexture();
         const crosshairTexture = PeriscopeTextures.generateCrosshairTexture();
         
+        // Create text renderer for coordinates display
+        this.periscopeTextRenderer = new TextRenderer(512, 128);
+        this.periscopeTextRenderer.updateText('X: 0.0\nY: 0.0\nZ: 0.0\nAngle: 0°');
+        
         // Get submarine camera
         const submarineCamera = this.cameras['Submarine'];
         if (!submarineCamera) {
@@ -249,15 +260,30 @@ class MyApp  {
         this.periscopeComposer.addPass(this.periscopeBokehPass);
         
         // Add periscope pass (tint, scratches, crosshair, vignette)
-        this.periscopePass = new PeriscopePass(scratchesTexture, crosshairTexture, {
-            tintColor: this.periscopeParams.tintColor,
-            tintStrength: this.periscopeParams.tintStrength,
-            vignetteSize: this.periscopeParams.vignetteSize,
-            vignetteSoftness: this.periscopeParams.vignetteSoftness,
-            scratchesIntensity: this.periscopeParams.scratchesIntensity,
-            crosshairIntensity: this.periscopeParams.crosshairIntensity
-        });
+        this.periscopePass = new PeriscopePass(
+            scratchesTexture, 
+            crosshairTexture, 
+            {
+                tintColor: this.periscopeParams.tintColor,
+                tintStrength: this.periscopeParams.tintStrength,
+                vignetteSize: this.periscopeParams.vignetteSize,
+                vignetteSoftness: this.periscopeParams.vignetteSoftness,
+                scratchesIntensity: this.periscopeParams.scratchesIntensity,
+                crosshairIntensity: this.periscopeParams.crosshairIntensity
+            }
+        );
         this.periscopeComposer.addPass(this.periscopePass);
+        
+        // Add text overlay pass (renders text on top of everything)
+        this.textOverlayPass = new TextOverlayPass(
+            this.periscopeTextRenderer.getTexture(),
+            {
+                textIntensity: this.periscopeParams.textIntensity,
+                textPosition: this.periscopeParams.textPosition,
+                textScale: this.periscopeParams.textScale
+            }
+        );
+        this.periscopeComposer.addPass(this.textOverlayPass);
         
         // Add output pass
         const outputPass = new OutputPass();
@@ -418,6 +444,14 @@ class MyApp  {
         const renderStart = now();
         // Use appropriate composer based on active camera
         if (this.activeCameraName === 'Submarine' && this.periscopeEnabled && this.periscopeComposer) {
+            // Update periscope text with submarine coordinates
+            if (this.periscopeTextRenderer && this.contents && this.contents.submarine) {
+                const submarine = this.contents.submarine;
+                const position = submarine.position;
+                const rotation = submarine.rotation;
+                const text = this.periscopeTextRenderer.formatCoordinates(position, rotation);
+                this.periscopeTextRenderer.updateText(text);
+            }
             // Use periscope composer for submarine camera (includes DOF, tint, scratches, crosshair, vignette)
             this.periscopeComposer.render();
         } else if (this.dofEnabled && this.activeCameraName === 'Free-Fly' && this.composer) {

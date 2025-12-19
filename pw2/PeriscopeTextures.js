@@ -94,7 +94,7 @@ class PeriscopeTextures {
     }
 
     /**
-     * Generate a crosshair texture
+     * Generate a measurement scale/reticle texture
      * @param {number} width - texture width
      * @param {number} height - texture height
      * @returns {THREE.Texture}
@@ -110,48 +110,89 @@ class PeriscopeTextures {
 
         const centerX = width / 2;
         const centerY = height / 2;
-        const crosshairColor = 'rgba(0, 255, 100, 0.8)'; // Greenish crosshair
+        const scaleColor = 'rgba(0, 255, 100, 0.8)'; // Greenish scale
         const lineWidth = 2;
 
-        ctx.strokeStyle = crosshairColor;
+        ctx.strokeStyle = scaleColor;
+        ctx.fillStyle = scaleColor;
         ctx.lineWidth = lineWidth;
-
-        // Draw center circle
-        ctx.beginPath();
-        ctx.arc(centerX, centerY, 30, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.font = '12px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
 
         // Draw center dot
-        ctx.fillStyle = crosshairColor;
         ctx.beginPath();
         ctx.arc(centerX, centerY, 3, 0, Math.PI * 2);
         ctx.fill();
 
-        // Draw horizontal line
+        // Vertical scale (elevation/depth)
+        const vScaleLength = 180;
+        const vScaleStart = centerY - vScaleLength;
+        const vScaleEnd = centerY + vScaleLength;
+        
+        // Main vertical line
         ctx.beginPath();
-        ctx.moveTo(centerX - 50, centerY);
-        ctx.lineTo(centerX - 35, centerY);
+        ctx.moveTo(centerX, vScaleStart);
+        ctx.lineTo(centerX, vScaleEnd);
         ctx.stroke();
 
+        // Vertical tick marks and labels (every 10 units)
+        const vTickSpacing = 30; // pixels between ticks
+        const numVTicks = Math.floor(vScaleLength / vTickSpacing);
+        
+        for (let i = -numVTicks; i <= numVTicks; i++) {
+            const y = centerY + i * vTickSpacing;
+            const tickLength = (i === 0) ? 15 : (i % 2 === 0) ? 12 : 8;
+            
+            // Draw tick mark
+            ctx.beginPath();
+            ctx.moveTo(centerX - tickLength, y);
+            ctx.lineTo(centerX + tickLength, y);
+            ctx.stroke();
+            
+            // Draw label for major ticks (every other tick)
+            if (i % 2 === 0 && i !== 0) {
+                const label = Math.abs(i * 5).toString();
+                ctx.fillText(label, centerX + 25, y);
+            }
+        }
+
+        // Horizontal scale (azimuth/bearing)
+        const hScaleLength = 180;
+        const hScaleStart = centerX - hScaleLength;
+        const hScaleEnd = centerX + hScaleLength;
+        
+        // Main horizontal line
         ctx.beginPath();
-        ctx.moveTo(centerX + 35, centerY);
-        ctx.lineTo(centerX + 50, centerY);
+        ctx.moveTo(hScaleStart, centerY);
+        ctx.lineTo(hScaleEnd, centerY);
         ctx.stroke();
 
-        // Draw vertical line
-        ctx.beginPath();
-        ctx.moveTo(centerX, centerY - 50);
-        ctx.lineTo(centerX, centerY - 35);
-        ctx.stroke();
+        // Horizontal tick marks and labels (every 10 units)
+        const hTickSpacing = 30; // pixels between ticks
+        const numHTicks = Math.floor(hScaleLength / hTickSpacing);
+        
+        for (let i = -numHTicks; i <= numHTicks; i++) {
+            const x = centerX + i * hTickSpacing;
+            const tickLength = (i === 0) ? 15 : (i % 2 === 0) ? 12 : 8;
+            
+            // Draw tick mark
+            ctx.beginPath();
+            ctx.moveTo(x, centerY - tickLength);
+            ctx.lineTo(x, centerY + tickLength);
+            ctx.stroke();
+            
+            // Draw label for major ticks (every other tick)
+            if (i % 2 === 0 && i !== 0) {
+                const label = Math.abs(i * 5).toString();
+                ctx.fillText(label, x, centerY - 25);
+            }
+        }
 
-        ctx.beginPath();
-        ctx.moveTo(centerX, centerY + 35);
-        ctx.lineTo(centerX, centerY + 50);
-        ctx.stroke();
-
-        // Draw corner markers
-        const cornerDist = 80;
-        const cornerSize = 15;
+        // Draw corner frame markers for reference
+        const cornerDist = 220;
+        const cornerSize = 20;
+        ctx.lineWidth = 2;
 
         // Top-left
         ctx.beginPath();
