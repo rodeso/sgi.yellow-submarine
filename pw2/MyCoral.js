@@ -37,10 +37,6 @@ export class MyCoral extends THREE.Group {
         this.lod.addLevel(this.buildCoralMesh(Math.max(complexity-2, 2),size, color), 10);
         this.lod.addLevel(this.buildCylinderMesh(size, color), 15)
         this.add(this.lod);
-
-        // Small uniform scale so MyContents' additional scaling still works
-        // (the original representation used group.scale.setScalar(0.4))
-        // We keep it near 1 and let MyContents apply its own scale.
     }
 
     chooseNextRule(options) {
@@ -54,8 +50,6 @@ export class MyCoral extends THREE.Group {
     }
 
     buildCoralMesh(iterations, globalSize, hexColor) {
-        // Adapted L-system turtle-to-instanced-mesh pipeline from your original code,
-        // but wrapped to create a THREE.Group which can be added directly.
 
         // Parameters (tweakable)
         const baseAngle = 25 * THREE.MathUtils.DEG2RAD;
@@ -162,6 +156,7 @@ export class MyCoral extends THREE.Group {
                 }
 
                 case 'X': {
+                    // not used
                     // treat as potential leaf/tip
                     // leafCandidates.push({
                     //     position: turtle.position.clone(),
@@ -312,11 +307,6 @@ export class MyCoral extends THREE.Group {
         branchInst.instanceMatrix.needsUpdate = true;
         g.add(branchInst);
 
-        // NOTE: Perlin/noise color shader removed by request — do not replace
-        // the branch material with a ShaderMaterial here. Color variation should
-        // be handled via the standard material (vertex colors / textures) or
-        // via explicit, opt-in calls to `applyNoiseShader()` if re-enabled.
-
         // Leaves instanced mesh (if any)
         if (leafMatrices.length > 0) {
             const leafGeo = new THREE.IcosahedronGeometry(0.2 * globalSize, 0);
@@ -338,9 +328,7 @@ export class MyCoral extends THREE.Group {
         }
 
         // final adjustments to match previous placement expectations
-        // scale down slightly so multiple corals look good on the plane (your MyContents also used 0.2-1 sizes)
         g.scale.setScalar(0.4 * globalSize);
-        // lower so anchored to plane roughly the same as before
         g.position.y = 0;
 
         return g;
@@ -454,7 +442,7 @@ export class MyCoral extends THREE.Group {
         return group;
     }
 
-    // Optional helpers (compatibility with your original API)
+    // Optional helpers
     getStatistics() {
         const branches = this.children.find(c => c.name === 'branches');
         const leaves = this.children.find(c => c.name === 'leaves');
@@ -507,8 +495,6 @@ export class MyCoral extends THREE.Group {
             const baseX = this.position.x;
             const baseZ = this.position.z;
 
-            //this.position.x = baseX + Math.sin(this._age) * 0.001;
-            //this.position.z = baseZ + Math.cos(this._age) * 0.001;
             const swayAngle = Math.sin(this._age * 0.5) * 0.05; // radians
             this.editCoral(swayAngle); // slow rotation
 
@@ -525,13 +511,6 @@ export class MyCoral extends THREE.Group {
         if (this._coralShaderUniforms && this._coralShaderUniforms.uTime) {
             this._coralShaderUniforms.uTime.value += delta || 0.016;
         }
-    }
-
-    // Shader application disabled: do not change coral colors via a ShaderMaterial.
-    // Kept as a no-op so any external calls are safe but will not replace materials.
-    applyNoiseShader() {
-        // intentionally disabled per user request
-        return;
     }
 }
 
