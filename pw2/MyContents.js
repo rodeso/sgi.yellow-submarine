@@ -10,6 +10,8 @@ import { MyTv } from './MyTv.js';
 import { MyVent } from './MyVent.js';
 import { MySandPuff } from './MySandPuff.js';
 import { MyMarineSnow } from './MyMarineSnow.js';
+import { MyWall } from './MyWall.js';
+import { MySkysphere } from './MySkysphere.js';
 
 /**
  *  This class contains the contents of our application
@@ -470,6 +472,11 @@ class MyContents  {
         this.app.scene.add(this.sunLight);
         this.app.scene.add(this.sunLight.target);
 
+        // Create the Aquarium Wall
+        this.wall = new MyWall(20, 10); // Size 24 matches roughly with the flock bounds
+        this.wall.receiveShadow = true;
+        this.app.scene.add(this.wall);
+
 
         // Create a Plane Mesh with basic material (floor/background)
         // add sufficient segments so displacement/normal details can bend the mesh locally
@@ -497,6 +504,18 @@ class MyContents  {
         }
         
         this.app.scene.add(this.terrainGroup);
+
+        // Create and add a skysphere (textured) to provide a room/sky backdrop.
+        try {
+            this.skysphere = new MySkysphere({ textureUrl: 'textures/skysphere.jpg', radius: 30 });
+            if (this.skysphere) {
+                // elevate skysphere along Y axis so it's visually higher in the scene
+                this.skysphere.position.y = (this.skysphere.position.y || 0) + 10.0;
+                this.app.scene.add(this.skysphere);
+            }
+        } catch (e) {
+            console.warn('Failed to create skysphere:', e);
+        }
 
         // add starfish group to scene
         this.app.scene.add(this.starfishGroup);
@@ -538,7 +557,14 @@ class MyContents  {
         // }
 
         // Create a flock using MyFlock which will manage fish movement and animation.
-    this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 3.0, scalesTexture: this.scalesTexture });
+        this.flock = new MyFlock({ 
+            app: this.app, 
+            count: this.maxFish, 
+            center: new THREE.Vector3(0, 1.2, 0), 
+            spawnRadius: 5.0, // Reduced from 7.0 to fit comfortably
+            sceneBounds: (this.planeSize / 2) - 2.0, // Tell flock where the walls are (approx 9.0)
+            scalesTexture: this.scalesTexture 
+        });
         this.fishGroup.add(this.flock.group);
 
         // Add a hydrothermal vent (GPU particles)
@@ -1199,6 +1225,9 @@ class MyContents  {
                 const subWorldPos = new THREE.Vector3();
                 collisionMesh.getWorldPosition(subWorldPos);
                 const broadphaseRadius = 2.5;
+                if (this.wall && this.wall.geometry && this.wall.geometry.boundsTree) {
+                    candidateMeshes.push(this.wall);
+                }
                 const addMeshesFromGroup = (group) => {
                     if (!group) return;
                     group.traverse((m) => {

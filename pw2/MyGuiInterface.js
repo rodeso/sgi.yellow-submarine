@@ -384,6 +384,7 @@ class MyGuiInterface  {
                 // create new flock with current params
                 const groupCount = Math.max(1, Math.floor(flockGui.groups));
                 const groupSize = Math.max(1, Math.floor(flockGui.fishPerGroup));
+
                 const opts = {
                     app: this.app,
                     groupCount: groupCount,
