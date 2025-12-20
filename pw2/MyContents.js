@@ -562,7 +562,7 @@ class MyContents  {
             count: this.maxFish, 
             center: new THREE.Vector3(0, 1.2, 0), 
             spawnRadius: 5.0, // Reduced from 7.0 to fit comfortably
-            sceneBounds: (this.planeSize / 2) - 2.0, // Tell flock where the walls are (approx 9.0)
+            sceneBounds: (this.planeSize / 2) - 3.0, // Tell flock where the walls are (approx 9.0)
             scalesTexture: this.scalesTexture 
         });
         this.fishGroup.add(this.flock.group);
@@ -1537,6 +1537,11 @@ class MyContents  {
 
     // Procedurally generate a sand color/albedo texture with height-based gradient blending
     _generateSandTexture(width, height) {
+        // Cache sand textures by size so multiple MyContents instances reuse them
+        const key = `sand_albedo_${width}x${height}`;
+        if (!MyContents._texCache) MyContents._texCache = new Map();
+        if (MyContents._texCache.has(key)) return MyContents._texCache.get(key);
+
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -1579,11 +1584,16 @@ class MyContents  {
         tex.magFilter = THREE.LinearFilter;
         tex.minFilter = THREE.LinearMipMapLinearFilter;
         tex.generateMipmaps = true;
+        MyContents._texCache.set(key, tex);
         return tex;
     }
 
     // Procedurally generate a sand normal map
     _generateSandNormal(width, height) {
+        const key = `sand_normal_${width}x${height}`;
+        if (!MyContents._texCache) MyContents._texCache = new Map();
+        if (MyContents._texCache.has(key)) return MyContents._texCache.get(key);
+
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -1619,6 +1629,7 @@ class MyContents  {
         tex.magFilter = THREE.LinearFilter;
         tex.minFilter = THREE.LinearMipMapLinearFilter;
         tex.generateMipmaps = true;
+        MyContents._texCache.set(key, tex);
         return tex;
     }
 
@@ -1646,6 +1657,10 @@ class MyContents  {
 
     // Generate a subtle displacement map for sand ripples and parallax effect
     _generateSandDisplacement(width, height) {
+        const key = `sand_disp_${width}x${height}`;
+        if (!MyContents._texCache) MyContents._texCache = new Map();
+        if (MyContents._texCache.has(key)) return MyContents._texCache.get(key);
+
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -1686,6 +1701,7 @@ class MyContents  {
         tex.magFilter = THREE.LinearFilter;
         tex.minFilter = THREE.LinearMipMapLinearFilter;
         tex.generateMipmaps = true;
+        MyContents._texCache.set(key, tex);
         return tex;
     }
 }

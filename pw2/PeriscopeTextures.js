@@ -12,6 +12,11 @@ class PeriscopeTextures {
      * @returns {THREE.Texture}
      */
     static generateScratchesTexture(width = 512, height = 512) {
+        // Cache by size so repeated calls reuse the same GPU texture
+        const key = `scratches_${width}x${height}`;
+        if (!PeriscopeTextures._cache) PeriscopeTextures._cache = new Map();
+        if (PeriscopeTextures._cache.has(key)) return PeriscopeTextures._cache.get(key);
+
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -90,6 +95,7 @@ class PeriscopeTextures {
 
         const texture = new THREE.CanvasTexture(canvas);
         texture.needsUpdate = true;
+        PeriscopeTextures._cache.set(key, texture);
         return texture;
     }
 
@@ -100,6 +106,10 @@ class PeriscopeTextures {
      * @returns {THREE.Texture}
      */
     static generateCrosshairTexture(width = 512, height = 512) {
+        const key = `crosshair_${width}x${height}`;
+        if (!PeriscopeTextures._cache) PeriscopeTextures._cache = new Map();
+        if (PeriscopeTextures._cache.has(key)) return PeriscopeTextures._cache.get(key);
+
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -224,6 +234,7 @@ class PeriscopeTextures {
 
         const texture = new THREE.CanvasTexture(canvas);
         texture.needsUpdate = true;
+        PeriscopeTextures._cache.set(key, texture);
         return texture;
     }
 

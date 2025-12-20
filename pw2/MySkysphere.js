@@ -22,29 +22,27 @@ export class MySkysphere extends THREE.Group {
         this.sphere.name = 'SkysphereMesh';
         this.add(this.sphere);
 
-        // Load texture (graceful if file doesn't exist)
-        this._loader = new THREE.TextureLoader();
-        this._loader.setCrossOrigin('');
-        this._loader.load(
-            texUrl,
-            (tex) => {
-                try {
-                    // assume the image is authored in sRGB color space
+        // Load texture once and share across instances to avoid duplicate GPU textures
+        if (!MySkysphere._sharedTexture) {
+            try {
+                const tl = new THREE.TextureLoader();
+                MySkysphere._sharedTexture = tl.load(texUrl, (tex) => {
                     if (tex && tex.encoding !== undefined) tex.encoding = THREE.sRGBEncoding;
                     tex.wrapS = THREE.RepeatWrapping;
                     tex.wrapT = THREE.ClampToEdgeWrapping;
-                    this.sphere.material.map = tex;
-                    this.sphere.material.needsUpdate = true;
-                } catch (e) {
-                    console.warn('Failed to apply skysphere texture:', e);
-                }
-            },
-            undefined,
-            (err) => {
-                // Texture failed to load; leave a simple colored skysphere.
-                console.warn('Skysphere texture failed to load:', texUrl, err);
+                }, undefined, (err) => {
+                    console.warn('Skysphere texture failed to load:', texUrl, err);
+                    MySkysphere._sharedTexture = null;
+                });
+            } catch (e) {
+                console.warn('Failed to load skysphere texture:', e);
+                MySkysphere._sharedTexture = null;
             }
-        );
+        }
+        if (MySkysphere._sharedTexture) {
+            this.sphere.material.map = MySkysphere._sharedTexture;
+            this.sphere.material.needsUpdate = true;
+        }
     }
 
     setVisible(v) {

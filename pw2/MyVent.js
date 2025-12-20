@@ -10,9 +10,21 @@ export class MyVent extends THREE.Object3D {
         this.height = height;
         this.currentLOD = 'high'; // 'high' or 'low'
 
-        const textureLoader = new THREE.TextureLoader();
-        const bubbleMap = textureLoader.load('textures/snowflake1.png');
-        bubbleMap.colorSpace = THREE.SRGBColorSpace;
+        // Use a shared static bubble sprite texture to avoid loading multiple GPU textures
+        if (!MyVent._sharedBubbleMap) {
+            try {
+                const tl = new THREE.TextureLoader();
+                MyVent._sharedBubbleMap = tl.load('textures/snowflake1.png', (t) => {
+                    if (t && t.encoding !== undefined) t.encoding = THREE.sRGBEncoding;
+                });
+                MyVent._sharedBubbleMap.wrapS = THREE.ClampToEdgeWrapping;
+                MyVent._sharedBubbleMap.wrapT = THREE.ClampToEdgeWrapping;
+            } catch (e) {
+                console.warn('Failed to load shared bubble texture:', e);
+                MyVent._sharedBubbleMap = null;
+            }
+        }
+        const bubbleMap = MyVent._sharedBubbleMap;
 
         const geometry = new THREE.BufferGeometry();
 

@@ -139,6 +139,13 @@ class MyApp  {
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color( 0x101010 );
 
+        // Enable Three.js URL-based cache so repeated TextureLoader loads reuse GPU textures
+        try {
+            if (THREE && THREE.Cache) {
+                THREE.Cache.enabled = true;
+            }
+        } catch (e) { /* ignore */ }
+
         this.stats = new Stats()
         this.stats.showPanel(1) // 0: fps, 1: ms, 2: mb, 3+: custom
         document.body.appendChild(this.stats.dom)
