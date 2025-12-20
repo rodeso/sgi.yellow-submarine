@@ -125,18 +125,18 @@ class MyContents  {
 
         // multiple fish
         this.fishPool = [];
-        this.maxFish = 80;          // pool size
+        this.maxFish = 200;          // pool size
         this.initialFish = 5;       // spawn at init
         this.spawnFishInterval = 0.25;     // seconds between spawns (if using incremental spawning)
 
         this.coralPool = [];
-        this.maxCorals = 20;
+        this.maxCorals = 60;
 
         this.starfishPool = [];
-        this.maxStarfish = 20; // pool cap (we'll spawn 5 initially)
+        this.maxStarfish = 60; // pool cap (we'll spawn 5 initially)
 
         this.rockPool = [];
-        this.maxRocks = 50;  // current rock count
+        this.maxRocks = 150;  // current rock count
 
         // bubble holder (disabled)
         // this.bubble = null
@@ -185,10 +185,10 @@ class MyContents  {
         this.sandDisplacement = this._generateSandDisplacement(512, 512);
         this.sandTexture.wrapS = THREE.RepeatWrapping;
         this.sandTexture.wrapT = THREE.RepeatWrapping;
-        this.sandTexture.repeat.set(12, 12);
+        this.sandTexture.repeat.set(48, 48);
         this.sandNormal.wrapS = THREE.RepeatWrapping;
         this.sandNormal.wrapT = THREE.RepeatWrapping;
-        this.sandNormal.repeat.set(12, 12);
+        this.sandNormal.repeat.set(48, 48);
         this.sandDisplacement.wrapS = THREE.RepeatWrapping;
         this.sandDisplacement.wrapT = THREE.RepeatWrapping;
         this.sandDisplacement.repeat.set(12, 12);
@@ -484,7 +484,7 @@ class MyContents  {
         // Create a Plane Mesh with basic material (floor/background)
         // add sufficient segments so displacement/normal details can bend the mesh locally
         // reduce plane tessellation to lower triangle count while keeping reasonable displacement detail
-        let plane = new THREE.PlaneGeometry( 20, 20, 80, 80 );
+        let plane = new THREE.PlaneGeometry( 80, 80, 160, 160 );
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
@@ -533,8 +533,8 @@ class MyContents  {
         } catch (e) { /* non-fatal */ }
 
 
-        // spawn 5 starfish randomly using tessellated textured geometry
-        for (let i = 0; i < 5; ++i) this.spawnRandomStarfish();
+        // spawn 15 starfish randomly using tessellated textured geometry
+        for (let i = 0; i < 15; ++i) this.spawnRandomStarfish();
 
         // Intentionally do NOT apply the Perlin-noise shader to any corals at startup.
         // The previous behavior applied the shader only to the first coral; earlier
@@ -548,14 +548,14 @@ class MyContents  {
         // }
 
         // Create a flock using MyFlock which will manage fish movement and animation.
-    this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 3.0, scalesTexture: this.scalesTexture });
+    this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 15.0, scalesTexture: this.scalesTexture });
         this.fishGroup.add(this.flock.group);
 
         // Add a hydrothermal vent (GPU particles)
-        const ventPos = new THREE.Vector3((Math.random() * 2 - 1) * 6.0, 0.0, (Math.random() * 2 - 1) * 6.0);
+        const ventPos = new THREE.Vector3((Math.random() * 2 - 1) * 30.0, 0.0, (Math.random() * 2 - 1) * 30.0);
         this.hydroVent = new MyVent({ count: 25000, radius: 0.35, height: 5.0, position: ventPos });
         // build an agglomerate of rocks as the vent base
-        const clusterCount = THREE.MathUtils.randInt(5, 8);
+        const clusterCount = THREE.MathUtils.randInt(5, 12);
         for (let i = 0; i < clusterCount; i++) {
             const offsetR = THREE.MathUtils.randFloat(0.2, 0.8);
             const offsetA = Math.random() * Math.PI * 2;
@@ -598,7 +598,7 @@ class MyContents  {
         // Add marine snow (slow-falling organic particles)
         this.marineSnow = new MyMarineSnow({ 
             scene: this.app.scene,
-            areaSize: 20,
+            areaSize: 80,
             height: 12,
             floorY: 0,
             count: 800
@@ -606,7 +606,7 @@ class MyContents  {
 
         // Create two retro diving-helmet TVs with video texture at non-overlapping positions
         const tvPlaced = [];
-        const tvPos1 = this._findFreeTVPosition(7, 1.8, 50, tvPlaced);
+        const tvPos1 = this._findFreeTVPosition(30, 1.8, 50, tvPlaced);
         tvPlaced.push(tvPos1.clone());
         this.tv = new MyTv({ scale: 1.0 });
         this.tv.position.copy(tvPos1);
@@ -621,7 +621,7 @@ class MyContents  {
         this.app.scene.add(this.tv);
         
         // Second TV at random position
-        const tvPos2 = this._findFreeTVPosition(7, 1.8, 50, tvPlaced);
+        const tvPos2 = this._findFreeTVPosition(30, 1.8, 50, tvPlaced);
         this.tv2 = new MyTv({ scale: 1.0 });
         this.tv2.position.copy(tvPos2);
         this.tv2.rotation.y = Math.random() * Math.PI * 2;
@@ -934,7 +934,7 @@ class MyContents  {
 
     spawnRandomRock() {
         // choose random x,z inside floor area
-        const area = 8;
+        const area = 40;
         const x = (Math.random() * 2 - 1) * area;
         const z = (Math.random() * 2 - 1) * area;
         const y = 0.05; // sit on plane
@@ -1001,8 +1001,8 @@ class MyContents  {
     }
 
     spawnRandomCoral() {
-        const cx = (Math.random() * 2 - 1) * 6;
-        const cz = (Math.random() * 2 - 1) * 6;
+        const cx = (Math.random() * 2 - 1) * 35;
+        const cz = (Math.random() * 2 - 1) * 35;
         const cy = 0; // sit on plane
         const size = 1.2 + Math.random() * 1.0;
         const complexity = 5 + Math.floor(Math.random() * 6); // 5..10
@@ -1030,8 +1030,8 @@ class MyContents  {
     }
 
     spawnRandomStarfish() {
-        // choose random x,z inside floor area (approx -6..6) and y slightly above plane
-        const area = 6;
+        // choose random x,z inside floor area (approx -35..35) and y slightly above plane
+        const area = 35;
         const x = (Math.random() * 2 - 1) * area;
         const z = (Math.random() * 2 - 1) * area;
         const y = 0.02 + Math.random() * 0.06;
@@ -1145,7 +1145,7 @@ class MyContents  {
                     const ctx = this._causticCtx;
                     ctx.fillStyle = '#111111';
                     ctx.fillRect(0, 0, w, h);
-                    for (let i = 0; i < 8; i++) {
+                    for (let i = 0; i < 20; i++) {
                         ctx.strokeStyle = `rgba(200,220,255,${0.15 + (i % 3) * 0.08})`;
                         ctx.lineWidth = 2 + (i % 3);
                         ctx.beginPath();
@@ -1448,7 +1448,7 @@ class MyContents  {
         }
     }
 
-    _findFreeTVPosition(range = 7, minDist = 1.6, maxAttempts = 40, extra = []) {
+    _findFreeTVPosition(range = 30, minDist = 1.6, maxAttempts = 40, extra = []) {
         const candidates = [];
         const pushPos = (obj) => {
             if (!obj || !obj.getWorldPosition) return;
