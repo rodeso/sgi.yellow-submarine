@@ -144,7 +144,7 @@ class MyApp  {
         document.body.appendChild(this.stats.dom)
 
         this.initCameras();
-        this.setActiveCamera('Submarine')
+        this.setActiveCamera('Free-Fly')
 
         // Create a renderer with Antialiasing
         this.renderer = new THREE.WebGLRenderer({antialias:true});
@@ -210,11 +210,14 @@ class MyApp  {
         this.bokehPass = new BokehPass(this.scene, this.activeCamera, {
             focus: this.bokehParams.focus,
             aperture: this.bokehParams.aperture,
-            focusRange: this.bokehParams.focusRange,
             maxblur: this.bokehParams.maxblur,
             width: window.innerWidth,
             height: window.innerHeight
         });
+
+        if (this.bokehPass.uniforms && this.bokehPass.uniforms['focusRange']) {
+            this.bokehPass.uniforms['focusRange'].value = this.bokehParams.focusRange;
+        }
         this.composer.addPass(this.bokehPass);
         
         // Add output pass to handle proper tone mapping and color space conversion
