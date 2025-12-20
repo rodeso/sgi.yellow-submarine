@@ -135,7 +135,7 @@ class MyContents  {
         this.maxStarfish = 60; // pool cap (we'll spawn 5 initially)
 
         this.rockPool = [];
-        this.maxRocks = 150;  // current rock count
+        this.maxRocks = 60;  // current rock count
 
         // bubble holder (disabled)
         // this.bubble = null
@@ -474,7 +474,7 @@ class MyContents  {
         // Create a Plane Mesh with basic material (floor/background)
         // add sufficient segments so displacement/normal details can bend the mesh locally
         // reduce plane tessellation to lower triangle count while keeping reasonable displacement detail
-        let plane = new THREE.PlaneGeometry( 80, 80, 160, 160 );
+        let plane = new THREE.PlaneGeometry( 20, 20, 160, 160 );
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
@@ -542,7 +542,8 @@ class MyContents  {
         this.fishGroup.add(this.flock.group);
 
         // Add a hydrothermal vent (GPU particles)
-        const ventPos = new THREE.Vector3((Math.random() * 2 - 1) * 30.0, 0.0, (Math.random() * 2 - 1) * 30.0);
+    // keep vents on the plane area (plane size 20 -> range +/-10)
+    const ventPos = new THREE.Vector3((Math.random() * 2 - 1) * 9.0, 0.0, (Math.random() * 2 - 1) * 9.0);
         this.hydroVent = new MyVent({ count: 25000, radius: 0.35, height: 5.0, position: ventPos });
         // build an agglomerate of rocks as the vent base
         const clusterCount = THREE.MathUtils.randInt(5, 12);
@@ -588,15 +589,16 @@ class MyContents  {
         // Add marine snow (slow-falling organic particles)
         this.marineSnow = new MyMarineSnow({ 
             scene: this.app.scene,
-            areaSize: 80,
+            areaSize: 20,
             height: 12,
             floorY: 0,
             count: 800
         });
 
         // Create two retro diving-helmet TVs with video texture at non-overlapping positions
-        const tvPlaced = [];
-        const tvPos1 = this._findFreeTVPosition(30, 1.8, 50, tvPlaced);
+    const tvPlaced = [];
+    // Restrict TV placement to the plane area (use range 10 to match 20x20 plane)
+    const tvPos1 = this._findFreeTVPosition(10, 1.8, 50, tvPlaced);
         tvPlaced.push(tvPos1.clone());
         this.tv = new MyTv({ scale: 1.0 });
         this.tv.position.copy(tvPos1);
@@ -611,7 +613,7 @@ class MyContents  {
         this.app.scene.add(this.tv);
         
         // Second TV at random position
-        const tvPos2 = this._findFreeTVPosition(30, 1.8, 50, tvPlaced);
+    const tvPos2 = this._findFreeTVPosition(10, 1.8, 50, tvPlaced);
         this.tv2 = new MyTv({ scale: 1.0 });
         this.tv2.position.copy(tvPos2);
         this.tv2.rotation.y = Math.random() * Math.PI * 2;
@@ -924,7 +926,8 @@ class MyContents  {
 
     spawnRandomRock() {
         // choose random x,z inside floor area
-        const area = 40;
+        // plane is 20x20 centered at origin -> radius is 10
+        const area = 9.5;
         const x = (Math.random() * 2 - 1) * area;
         const z = (Math.random() * 2 - 1) * area;
         const y = 0.05; // sit on plane
@@ -991,8 +994,9 @@ class MyContents  {
     }
 
     spawnRandomCoral() {
-        const cx = (Math.random() * 2 - 1) * 35;
-        const cz = (Math.random() * 2 - 1) * 35;
+        // spawn corals within plane bounds (plane size 20 -> +/-10)
+        const cx = (Math.random() * 2 - 1) * 9.5;
+        const cz = (Math.random() * 2 - 1) * 9.5;
         const cy = 0; // sit on plane
         const size = 1.2 + Math.random() * 1.0;
         const complexity = 5 + Math.floor(Math.random() * 6); // 5..10
@@ -1021,7 +1025,8 @@ class MyContents  {
 
     spawnRandomStarfish() {
         // choose random x,z inside floor area (approx -35..35) and y slightly above plane
-        const area = 35;
+        // limit starfish to plane bounds (plane size 20 -> +/-10)
+        const area = 9.5;
         const x = (Math.random() * 2 - 1) * area;
         const z = (Math.random() * 2 - 1) * area;
         const y = 0.02 + Math.random() * 0.06;
@@ -1398,7 +1403,7 @@ class MyContents  {
         }
     }
 
-    _findFreeTVPosition(range = 30, minDist = 1.6, maxAttempts = 40, extra = []) {
+    _findFreeTVPosition(range = 10, minDist = 1.6, maxAttempts = 40, extra = []) {
         const candidates = [];
         const pushPos = (obj) => {
             if (!obj || !obj.getWorldPosition) return;
