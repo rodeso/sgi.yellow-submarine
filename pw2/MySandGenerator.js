@@ -13,8 +13,9 @@ export class MySandGenerator {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
 
-        // Base sand color (warm tan)
-        ctx.fillStyle = '#e3c991';
+    // Base sand color (user requested warm sand)
+    // RGB: 164,146,74 -> #a4924a
+    ctx.fillStyle = '#a4924a';
         ctx.fillRect(0, 0, width, height);
 
         const imageData = ctx.getImageData(0, 0, width, height);
@@ -25,14 +26,14 @@ export class MySandGenerator {
             const y = Math.floor(i / width);
 
             // Add organic color variations using noise
-            const noise = this._perlinLike(x * 0.05, y * 0.05, 1);
+            const noise = this._perlinLike(x * 0.03, y * 0.03, 1);
             const grain = (Math.random() - 0.5) * 15; // Tiny specks
 
             const idx = i * 4;
             // Slightly vary the RGB to look like real sand grains
-            data[idx]     = Math.min(255, Math.max(0, 227 + noise * 20 + grain)); // R
-            data[idx + 1] = Math.min(255, Math.max(0, 201 + noise * 15 + grain)); // G
-            data[idx + 2] = Math.min(255, Math.max(0, 145 + noise * 10 + grain)); // B
+            data[idx]     = Math.min(255, Math.max(0, 164 + noise * 20 + grain)); // R
+            data[idx + 1] = Math.min(255, Math.max(0, 146 + noise * 15 + grain)); // G
+            data[idx + 2] = Math.min(255, Math.max(0, 74  + noise * 10 + grain)); // B
         }
 
         ctx.putImageData(imageData, 0, 0);
