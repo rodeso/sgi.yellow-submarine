@@ -8,6 +8,9 @@ import { MyFlock } from './MyFlock.js';
 import { MyStarfish } from './MyStarfish.js';
 import { MyTv } from './MyTv.js';
 import { MyVent } from './MyVent.js';
+import MySkySphere from './MySkySphere.js';
+import MyWall from './MyWall.js';
+import MyGlassWall from './MyGlassWall.js';
 import { MySandPuff } from './MySandPuff.js';
 import { MyMarineSnow } from './MyMarineSnow.js';
 
@@ -129,13 +132,13 @@ class MyContents  {
         this.spawnFishInterval = 0.25;     // seconds between spawns (if using incremental spawning)
 
         this.coralPool = [];
-        this.maxCorals = 60;
+        this.maxCorals = 50;
 
         this.starfishPool = [];
-        this.maxStarfish = 60; // pool cap (we'll spawn 5 initially)
+        this.maxStarfish = 30; // pool cap (we'll spawn 5 initially)
 
         this.rockPool = [];
-        this.maxRocks = 60;  // current rock count
+        this.maxRocks = 50;  // current rock count
 
         // bubble holder (disabled)
         // this.bubble = null
@@ -267,6 +270,11 @@ class MyContents  {
         ambientLight.visible = true;
         this.app.scene.add(ambientLight);
 
+        // Skysphere (background) - use MySkySphere helper
+        this.sky = new MySkySphere({ textureURL: 'textures/skysphere.png', radius: 50, segments: 32, followCamera: false });
+        this.sky.position.set(0, 10, 0);
+        this.app.scene.add(this.sky);
+
         // strong directional "sun" light to create daytime feel with shadows
         this.sunLight = new THREE.DirectionalLight(0x2d4b96, 15); // stronger than default
         this.sunLight.position.set(10, 20, 10);
@@ -325,6 +333,36 @@ class MyContents  {
         this.app.scene.add(this.fishGroup);
         // this.app.scene.add(this.bubblesGroup); // bubbles disabled
         this.app.scene.add(this.ventsGroup);
+
+    const planeSize = 20; // matches PlaneGeometry(20,20)
+    const half = planeSize / 2;
+    const wallHeight = 6;
+    const wallThickness = 0.2;
+    const glassThickness = 0.05;
+    // extend walls slightly below the plane to hide displaced terrain edges
+    const extendDown = 1.0;
+    const wallPosY = (wallHeight / 2) - extendDown;
+
+        // -X wall (left) -- oriented along Z
+        const leftWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0x7a6b50 });
+    leftWall.setPosition(-half - wallThickness / 2, wallPosY, 0);
+        this.app.scene.add(leftWall);
+
+        // +X wall (right) -- oriented along Z
+        const rightWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0x7a6b50 });
+    rightWall.setPosition(half + wallThickness / 2, wallPosY, 0);
+        this.app.scene.add(rightWall);
+
+        // -Z wall (back) - glass (moved to opposite side)
+        const backGlass = new MyGlassWall({ width: planeSize, height: wallHeight, thickness: glassThickness, color: 0x88ccee, opacity: 0.25 });
+    backGlass.setPosition(0, wallPosY, -half - glassThickness / 2);
+        this.app.scene.add(backGlass);
+
+        // +Z wall (front) -- oriented along X (regular wall)
+        const frontWall = new MyWall({ width: planeSize, height: wallHeight, thickness: wallThickness, color: 0x7a6b50 });
+    frontWall.setPosition(0, wallPosY, half + wallThickness / 2);
+        this.app.scene.add(frontWall);
+
 
         // spawn many small rocks scattered around the scene
         for (let i = 0; i < this.maxRocks; ++i) {
@@ -1276,6 +1314,10 @@ class MyContents  {
         if (this.submarine) {
             this.submarine.handleKeyboard(this.keysPressed);
             this.submarine.update(delta);
+        }
+        // Keep sky centered on camera if present
+        if (this.sky && this.app && this.app.camera) {
+            try { this.sky.update(this.app.camera); } catch (e) {}
         }
         submarineTime = now() - submarineStart;
 
