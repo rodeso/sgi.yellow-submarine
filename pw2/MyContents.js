@@ -592,6 +592,8 @@ class MyContents  {
             }
         }
         for (const mesh of iterMeshes) {
+            if (mesh.visible === false) continue;
+
             const geom = mesh.geometry;
             if (!geom || !geom.boundsTree) continue;
             const posAttr = geom.getAttribute('position');
