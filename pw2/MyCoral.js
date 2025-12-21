@@ -217,10 +217,11 @@ export class MyCoral extends THREE.Group {
         // Build Group with instanced meshes
         const g = new THREE.Group();
 
-        // Branch instanced mesh
-        // create a branch cylinder with reduced tessellation for performance
-        // (lower radial/height segments reduces index/triangle count)
-        const branchGeo = new THREE.CylinderGeometry(0.02, 0.02, 1, 8, 6);
+    // Branch instanced mesh
+    // create a branch cylinder with reduced tessellation for performance
+    // lower radial/height segments significantly reduce triangle count per branch
+    // (tuned for many-instance scenarios)
+    const branchGeo = new THREE.CylinderGeometry(0.02, 0.02, 1, 6, 3);
         branchGeo.translate(0, 0.5, 0);
         // Adjust cap vertex normals so displacement pushes caps outward radially,
         // but blend with the original up-normal to avoid removing caps visually.
@@ -341,8 +342,9 @@ export class MyCoral extends THREE.Group {
         const height = 0.6 * globalSize;
         const radius = 0.1 * globalSize;
         
-        // reduced tessellation cylinder for distant LOD to lower triangle count
-        const cylinderGeo = new THREE.CylinderGeometry(radius, radius * 0.8, height, 8, 6);
+    // reduced tessellation cylinder for distant LOD to lower triangle count
+    // lower segments to reduce triangles for many distant corals
+    const cylinderGeo = new THREE.CylinderGeometry(radius, radius * 0.8, height, 6, 1);
         cylinderGeo.translate(0, height / 2, 0); // Position base at origin
         // Adjust cap normals for cylinder LOD so displacement affects rims correctly
         try {

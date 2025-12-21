@@ -135,7 +135,7 @@ class MyContents  {
         this.maxStarfish = 60; // pool cap (we'll spawn 5 initially)
 
         this.rockPool = [];
-        this.maxRocks = 150;  // current rock count
+        this.maxRocks = 60;  // current rock count
 
         // bubble holder (disabled)
         // this.bubble = null
@@ -192,6 +192,13 @@ class MyContents  {
         this.sandDisplacement.wrapT = THREE.RepeatWrapping;
         this.sandDisplacement.repeat.set(12, 12);
 
+        // Ensure procedural canvas textures do not create mipmaps (avoids extra GPU memory & textures)
+        try {
+            if (this.sandTexture) { this.sandTexture.generateMipmaps = false; this.sandTexture.minFilter = THREE.LinearFilter; this.sandTexture.magFilter = THREE.LinearFilter; }
+            if (this.sandNormal) { this.sandNormal.generateMipmaps = false; this.sandNormal.minFilter = THREE.LinearFilter; this.sandNormal.magFilter = THREE.LinearFilter; }
+            if (this.sandDisplacement) { this.sandDisplacement.generateMipmaps = false; this.sandDisplacement.minFilter = THREE.LinearFilter; this.sandDisplacement.magFilter = THREE.LinearFilter; }
+        } catch (e) {}
+
         // Video texture for TV only (sea.mp4)
         this.tvVideoElement = document.createElement('video');
         this.tvVideoElement.src = 'textures/sea.mp4';
@@ -209,6 +216,7 @@ class MyContents  {
                 this.tvVideoTexture.magFilter = THREE.LinearFilter;
                 this.tvVideoTexture.format = THREE.RGBAFormat;
                 this.tvVideoTexture.colorSpace = THREE.SRGBColorSpace;
+                try { this.tvVideoTexture.generateMipmaps = false; } catch (e) {}
                 
                 // If TVs are already created, apply texture immediately
                 if (this.tv) this.tv.setVideoTexture(this.tvVideoTexture);
@@ -248,198 +256,7 @@ class MyContents  {
         } );
 
     }
-
-    _syncCoralInstancedTransforms() {
-        if (!this._coralInstancedGroups) return;
-        if (!this.app || !this.app.camera) return;
-
-        const dummyMat = new THREE.Matrix4();
-        const camPos = this.app.camera.position;
-        const tmpPos = new THREE.Vector3();
-        const tmpScale = new THREE.Vector3();
-        const tmpQuat = new THREE.Quaternion();
-
-        for (const group of this._coralInstancedGroups) {
-            const { mesh, mapping } = group;
-            let needsUpdate = false;
-
-            for (const entry of mapping) {
-                const { coral, start, count, localMatrices } = entry;
-                
-                coral.updateMatrixWorld(); 
-                const coralMatrix = coral.matrixWorld;
-                
-                // Check distance for LOD logic
-                coral.getWorldPosition(tmpPos);
-                const dist = tmpPos.distanceTo(camPos);
-                
-                // Show instanced mesh ONLY in the Mid range [10, 15)
-                // (Matches MyCoral.js LOD levels: 0->High, 10->Mid, 15->Low)
-                const visible = (dist >= 10.0 && dist < 15.0);
-
-                if (visible) {
-                    for (let i = 0; i < count; i++) {
-                        // World = CoralWorld * Local
-                        dummyMat.copy(localMatrices[i]).premultiply(coralMatrix);
-                        mesh.setMatrixAt(start + i, dummyMat);
-                    }
-                } else {
-                    // Hide by scaling to zero
-                    for (let i = 0; i < count; i++) {
-                        // We must preserve position for bounding box reasons? 
-                        // No, just scale to 0 at the coral's position.
-                        coralMatrix.decompose(tmpPos, tmpQuat, tmpScale);
-                        tmpScale.setScalar(0);
-                        dummyMat.compose(tmpPos, tmpQuat, tmpScale);
-                        mesh.setMatrixAt(start + i, dummyMat);
-                    }
-                }
-                needsUpdate = true;
-            }
-
-            if (needsUpdate) {
-                mesh.instanceMatrix.needsUpdate = true;
-            }
-        }
-    }
-
-    /**
-     * Merge mid-detail coral LOD meshes into InstancedMesh groups grouped by material key.
-     * This reduces draw calls for the mid LOD (branches) while leaving full-detail
-     * LODs untouched.
-     */
-    _mergeCoralLODs() {
-        if (!this.coralsGroup) return;
-
-        // We will merge the "Mid" LOD (index 1) from all corals into a single InstancedMesh per texture.
-        // This preserves the unique structure of each coral (by copying its branch instances)
-        // but draws them all in one go.
-
-        const groups = new Map(); // key: textureUUID -> { texture, entries: [] }
-
-        this.coralsGroup.updateMatrixWorld(true);
-
-        for (const coral of this.coralsGroup.children) {
-            if (!coral || !coral.lod) continue;
-            
-            // Target LOD 1 (Mid) - index 1
-            // If not available, fallback to 0
-            let lodLevel = coral.lod.children[1];
-            if (!lodLevel) lodLevel = coral.lod.children[0];
-            if (!lodLevel) continue;
-
-            // Find the inner InstancedMesh (branches)
-            let branchMesh = null;
-            lodLevel.traverse(child => {
-                if (child.isInstancedMesh && child.name === 'branches') {
-                    branchMesh = child;
-                }
-            });
-
-            if (!branchMesh) continue;
-
-            // Key by texture (or 'no-texture')
-            const mat = branchMesh.material;
-            const tex = mat.map;
-            const key = tex ? tex.uuid : 'no-tex';
-
-            if (!groups.has(key)) {
-                groups.set(key, { 
-                    texture: tex, 
-                    baseMaterial: mat,
-                    baseGeometry: branchMesh.geometry, // Assume all use same cylinder geo
-                    totalInstances: 0,
-                    coralEntries: [] 
-                });
-            }
-
-            const group = groups.get(key);
-            group.totalInstances += branchMesh.count;
-            group.coralEntries.push({
-                coral: coral,
-                branchMesh: branchMesh,
-                count: branchMesh.count
-            });
-
-            // Replace the original LOD level 1 (Mid) with an empty group
-            // so the original LOD system renders "nothing" in the [10, 15) range.
-            // Our InstancedMesh will fill this gap.
-            // Note: LOD.levels is sorted by distance. We assume index 1 is the one at distance 10.
-            if (coral.lod.levels && coral.lod.levels.length > 1) {
-                // Find the level with distance ~10
-                const levelIndex = coral.lod.levels.findIndex(l => Math.abs(l.distance - 10) < 0.1);
-                if (levelIndex >= 0) {
-                    const originalObj = coral.lod.levels[levelIndex].object;
-                    coral.lod.remove(originalObj);
-                    coral.lod.addLevel(new THREE.Group(), 10);
-                }
-            }
-            
-            // Ensure LOD is visible so it handles High (<10) and Low (>15) levels
-            coral.lod.visible = true; 
-        }
-
-        this._coralInstancedGroups = [];
-
-        for (const [key, group] of groups) {
-            // Create the mega InstancedMesh
-            // Clone material to enable vertex colors (for instance color)
-            const newMat = group.baseMaterial.clone();
-            newMat.color.setHex(0xffffff); // Ensure base color is white so instance colors work correctly
-            
-            const megaMesh = new THREE.InstancedMesh(
-                group.baseGeometry,
-                newMat,
-                group.totalInstances
-            );
-            megaMesh.name = 'CoralMegaInstanced_' + key;
-            megaMesh.castShadow = true;
-            megaMesh.receiveShadow = true;
-            megaMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-
-            let currentIndex = 0;
-            const mapping = []; // { coral, start, count, localMatrices }
-
-            const dummyObj = new THREE.Object3D();
-
-            for (const entry of group.coralEntries) {
-                const { coral, branchMesh, count } = entry;
-                
-                const branchLocalMatrices = [];
-                
-                for (let i = 0; i < count; i++) {
-                    branchMesh.getMatrixAt(i, dummyObj.matrix);
-                    branchLocalMatrices.push(dummyObj.matrix.clone());
-                    
-                    // For initialization:
-                    const worldMat = dummyObj.matrix.clone().premultiply(coral.matrixWorld);
-                    megaMesh.setMatrixAt(currentIndex + i, worldMat);
-                    
-                    megaMesh.setColorAt(currentIndex + i, branchMesh.material.color);
-                }
-
-                mapping.push({
-                    coral: coral,
-                    start: currentIndex,
-                    count: count,
-                    localMatrices: branchLocalMatrices
-                });
-
-                currentIndex += count;
-            }
-
-            megaMesh.instanceMatrix.needsUpdate = true;
-            if (megaMesh.instanceColor) megaMesh.instanceColor.needsUpdate = true;
-
-            if (this.app && this.app.scene) this.app.scene.add(megaMesh);
-            else this.coralsGroup.add(megaMesh);
-
-            this._coralInstancedGroups.push({
-                mesh: megaMesh,
-                mapping: mapping
-            });
-        }
-    }
+  
     /**
      * initializes the contents
      */
@@ -471,10 +288,11 @@ class MyContents  {
         this.app.scene.add(this.sunLight.target);
 
 
-        // Create a Plane Mesh with basic material (floor/background)
-        // add sufficient segments so displacement/normal details can bend the mesh locally
-        // reduce plane tessellation to lower triangle count while keeping reasonable displacement detail
-        let plane = new THREE.PlaneGeometry( 80, 80, 160, 160 );
+    // Create a Plane Mesh with basic material (floor/background)
+    // add sufficient segments so displacement/normal details can bend the mesh locally
+    // reduce plane tessellation to lower triangle count while keeping reasonable displacement detail
+    // lowered from 160x160 -> 40x40 to improve performance
+    let plane = new THREE.PlaneGeometry( 20, 20, 20, 20 );
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
@@ -517,32 +335,19 @@ class MyContents  {
             this.spawnRandomCoral();
         }
 
-        // Merge distant coral LODs into InstancedMeshes to reduce draw calls
-        try {
-            this._mergeCoralLODs();
-        } catch (e) { /* non-fatal */ }
 
 
         // spawn 15 starfish randomly using tessellated textured geometry
         for (let i = 0; i < 15; ++i) this.spawnRandomStarfish();
 
-        // Intentionally do NOT apply the Perlin-noise shader to any corals at startup.
-        // The previous behavior applied the shader only to the first coral; earlier
-        // this was temporarily changed to apply to all corals. The user requested the
-        // opposite (no automatic shader application), so we leave corals with their
-        // default materials and allow explicit runtime/manual application instead.
-
-        // bubbles disabled: skip initial bubble spawn
-        // for (let i = 0; i < this.initialBubbles; ++i) {
-        //     this.spawnRandomBubble();
-        // }
 
         // Create a flock using MyFlock which will manage fish movement and animation.
     this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 15.0, scalesTexture: this.scalesTexture });
         this.fishGroup.add(this.flock.group);
 
         // Add a hydrothermal vent (GPU particles)
-        const ventPos = new THREE.Vector3((Math.random() * 2 - 1) * 30.0, 0.0, (Math.random() * 2 - 1) * 30.0);
+    // keep vents on the plane area (plane size 20 -> range +/-10)
+    const ventPos = new THREE.Vector3((Math.random() * 2 - 1) * 9.0, 0.0, (Math.random() * 2 - 1) * 9.0);
         this.hydroVent = new MyVent({ count: 25000, radius: 0.35, height: 5.0, position: ventPos });
         // build an agglomerate of rocks as the vent base
         const clusterCount = THREE.MathUtils.randInt(5, 12);
@@ -588,15 +393,16 @@ class MyContents  {
         // Add marine snow (slow-falling organic particles)
         this.marineSnow = new MyMarineSnow({ 
             scene: this.app.scene,
-            areaSize: 80,
+            areaSize: 20,
             height: 12,
             floorY: 0,
             count: 800
         });
 
         // Create two retro diving-helmet TVs with video texture at non-overlapping positions
-        const tvPlaced = [];
-        const tvPos1 = this._findFreeTVPosition(30, 1.8, 50, tvPlaced);
+    const tvPlaced = [];
+    // Restrict TV placement to the plane area (use range 10 to match 20x20 plane)
+    const tvPos1 = this._findFreeTVPosition(8, 1.8, 50, tvPlaced);
         tvPlaced.push(tvPos1.clone());
         this.tv = new MyTv({ scale: 1.0 });
         this.tv.position.copy(tvPos1);
@@ -611,7 +417,7 @@ class MyContents  {
         this.app.scene.add(this.tv);
         
         // Second TV at random position
-        const tvPos2 = this._findFreeTVPosition(30, 1.8, 50, tvPlaced);
+    const tvPos2 = this._findFreeTVPosition(10, 1.8, 50, tvPlaced);
         this.tv2 = new MyTv({ scale: 1.0 });
         this.tv2.position.copy(tvPos2);
         this.tv2.rotation.y = Math.random() * Math.PI * 2;
@@ -695,9 +501,11 @@ class MyContents  {
             const maxAniso = renderer && renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 1;
             if (this.coralTexture) { this.coralTexture.anisotropy = maxAniso; this.coralTexture.minFilter = THREE.LinearMipMapLinearFilter; this.coralTexture.generateMipmaps = true; }
             if (this.scalesTexture) { this.scalesTexture.anisotropy = maxAniso; this.scalesTexture.minFilter = THREE.LinearMipMapLinearFilter; this.scalesTexture.generateMipmaps = true; }
-            if (this.sandTexture) { this.sandTexture.anisotropy = maxAniso; this.sandTexture.minFilter = THREE.LinearMipMapLinearFilter; this.sandTexture.generateMipmaps = true; }
-            if (this.sandNormal) { this.sandNormal.anisotropy = maxAniso; this.sandNormal.minFilter = THREE.LinearMipMapLinearFilter; this.sandNormal.generateMipmaps = true; }
-            if (this.tvVideoTexture) { this.tvVideoTexture.anisotropy = Math.min(4, maxAniso); }
+            // Keep procedural sand textures using single-level sampling (no mipmaps) to avoid extra GPU textures
+            if (this.sandTexture) { this.sandTexture.anisotropy = maxAniso; this.sandTexture.minFilter = THREE.LinearFilter; this.sandTexture.generateMipmaps = false; }
+            if (this.sandNormal) { this.sandNormal.anisotropy = maxAniso; this.sandNormal.minFilter = THREE.LinearFilter; this.sandNormal.generateMipmaps = false; }
+            if (this.sandDisplacement) { this.sandDisplacement.anisotropy = maxAniso; this.sandDisplacement.minFilter = THREE.LinearFilter; this.sandDisplacement.generateMipmaps = false; }
+            if (this.tvVideoTexture) { try { this.tvVideoTexture.anisotropy = Math.min(4, maxAniso); this.tvVideoTexture.generateMipmaps = false; } catch (e) {} }
             // Apply anisotropy to rock textures in the scene
             this.rocksGroup.traverse((obj) => {
                 if (obj.isMesh && obj.material) {
@@ -784,6 +592,8 @@ class MyContents  {
             }
         }
         for (const mesh of iterMeshes) {
+            if (mesh.visible === false) continue;
+
             const geom = mesh.geometry;
             if (!geom || !geom.boundsTree) continue;
             const posAttr = geom.getAttribute('position');
@@ -918,19 +728,308 @@ class MyContents  {
                 if (this.flock) this.flock.setBVHHelperVisible(false, this.app.scene);
             }
 
+            /**
+             * Debug helper: compute and log triangle counts for scene geometries.
+             * Call from console: contents.logGeometryStats();
+             */
+            logGeometryStats(topN = 25) {
+                if (!this.app || !this.app.scene) {
+                    console.warn('No app/scene available for geometry stats');
+                    return;
+                }
+                const entries = [];
+                let totalTriangles = 0;
+                let totalGeometries = 0;
+
+                const addEntry = (obj, triCount, instances) => {
+                    const total = triCount * (instances || 1);
+                    entries.push({ obj, name: obj.name || obj.type || 'Object', triCount, instances: instances || 1, total });
+                    totalTriangles += total;
+                    totalGeometries += 1;
+                };
+
+                this.app.scene.traverse((obj) => {
+                    if (!obj) return;
+                    // Mesh or InstancedMesh
+                    if (obj.isMesh || obj.isInstancedMesh) {
+                        const geom = obj.geometry;
+                        if (!geom) return;
+                        let tri = 0;
+                        try {
+                            if (geom.index && geom.index.count) tri = geom.index.count / 3;
+                            else if (geom.getAttribute) {
+                                const pos = geom.getAttribute('position');
+                                if (pos && pos.count) tri = pos.count / 3;
+                            }
+                        } catch (e) {
+                            tri = 0;
+                        }
+                        let instances = 1;
+                        if (obj.isInstancedMesh) {
+                            // three.js versions differ: instanceCount or count
+                            instances = obj.count || obj.instanceCount || obj.instanceMatrix && obj.instanceMatrix.count || 1;
+                        }
+                        addEntry(obj, tri, instances);
+                    }
+                });
+
+                entries.sort((a, b) => b.total - a.total);
+                console.info('[GeometryStats] total geometries:', totalGeometries, 'totalTriangles:', totalTriangles);
+                const top = entries.slice(0, topN);
+                for (let i = 0; i < top.length; i++) {
+                    const e = top[i];
+                    const path = (() => { try { let p = e.obj.name || e.obj.type || ''; let par = e.obj.parent; while (par) { p = (par.name || par.type || '') + '/' + p; par = par.parent; } return p; } catch (ex) { return e.obj.name || e.obj.type || ''; } })();
+                    console.info(`#${i + 1}`, 'tri/instance:', e.triCount, '/', e.instances, 'total:', e.total, 'obj:', path, 'uuid:', e.obj.uuid);
+                }
+                return { totalGeometries, totalTriangles, entries };
+            }
+
+        /**
+         * Debug helper: compute and log textures used in the scene and where they are referenced.
+         * Call from console: contents.logTextureStats();
+         */
+        logTextureStats() {
+            if (!this.app || !this.app.scene || !this.app.renderer) {
+                console.warn('No app/scene available for texture stats');
+                return;
+            }
+            const textures = new Map();
+            const addTex = (t, owner) => {
+                if (!t) return;
+                const id = t.uuid || (t.image && t.image.src) || (t.source && t.source.src) || ('tex_' + (Math.random()*1e9|0));
+                if (!textures.has(id)) textures.set(id, { tex: t, refs: 0, owners: new Set() });
+                const e = textures.get(id);
+                e.refs++;
+                if (owner) e.owners.add(owner);
+            };
+
+            this.app.scene.traverse((o) => {
+                if (!o || !o.material) return;
+                const mats = Array.isArray(o.material) ? o.material : [o.material];
+                for (const m of mats) {
+                    if (!m) continue;
+                    ['map','normalMap','displacementMap','bumpMap','roughnessMap','metalnessMap','emissiveMap','aoMap','alphaMap','envMap'].forEach(k => {
+                        try { addTex(m[k], o.name || o.type); } catch (e) {}
+                    });
+                }
+            });
+
+            const list = Array.from(textures.values()).map(it => ({ uuid: it.tex.uuid, size: (it.tex.image && (it.tex.image.width || it.tex.image.videoWidth)) || 0, refs: it.refs, owners: Array.from(it.owners).slice(0,5) }));
+            list.sort((a,b) => b.refs - a.refs);
+            console.info('[TextureStats] totalTextures:', list.length, 'renderer.info.memory.textures:', this.app.renderer.info.memory.textures);
+            console.table(list.slice(0, 50));
+            return { list, renderer: this.app.renderer.info };
+        }
+
+        /**
+         * Start watching texture creations (CanvasTexture, VideoTexture, TextureLoader.load).
+         * Call from console: app.contents.startTextureWatch();
+         * After reproducing the issue, call app.contents.stopTextureWatch(); then
+         * app.contents.dumpTextureCreationLog();
+         */
+        startTextureWatch() {
+            if (this._textureWatchActive) return;
+            this._textureCreationLog = [];
+            this._textureWatchActive = true;
+            this._orig = this._orig || {};
+            this._textureWatchPatched = this._textureWatchPatched || {};
+
+            // Helper to record
+            const record = (type, tex, extra) => {
+                try {
+                    const entry = {
+                        time: Date.now(),
+                        type: type,
+                        uuid: tex && tex.uuid,
+                        size: tex && tex.image && ((tex.image.width || tex.image.videoWidth) || 0),
+                        refs: (this.app && this.app.renderer && this.app.renderer.info && this.app.renderer.info.memory) ? this.app.renderer.info.memory.textures : null,
+                        stack: (new Error()).stack,
+                        extra: extra || null
+                    };
+                    this._textureCreationLog.push(entry);
+                    console.info('[TextureWatch] created', type, 'uuid=', entry.uuid, 'size=', entry.size, 'textures=', entry.refs);
+                } catch (e) { /* ignore logging errors */ }
+            };
+
+            // Safe patch helper that only overrides when writable/configurable
+            const safeOverride = (root, prop, wrapperFactory) => {
+                try {
+                    const desc = Object.getOwnPropertyDescriptor(root, prop) || { writable: true, configurable: true };
+                    if (!this._orig[prop]) this._orig[prop] = root[prop];
+                    if (desc.writable) {
+                        root[prop] = wrapperFactory(this._orig[prop]);
+                        this._textureWatchPatched[prop] = 'assigned';
+                        return true;
+                    } else if (desc.configurable) {
+                        Object.defineProperty(root, prop, { value: wrapperFactory(this._orig[prop]), writable: true, configurable: true });
+                        this._textureWatchPatched[prop] = 'defined';
+                        return true;
+                    } else {
+                        console.warn('[TextureWatch] property', prop, 'is not writable/configurable - skipping patch');
+                        this._textureWatchPatched[prop] = 'skipped';
+                        return false;
+                    }
+                } catch (e) {
+                    console.warn('[TextureWatch] failed to patch', prop, e);
+                    this._textureWatchPatched[prop] = 'error';
+                    return false;
+                }
+            };
+
+            // Patch CanvasTexture if possible
+            safeOverride(THREE, 'CanvasTexture', (OrigCanvas) => {
+                if (!OrigCanvas) return OrigCanvas;
+                return function(...args) {
+                    const tex = new OrigCanvas(...args);
+                    record('CanvasTexture', tex);
+                    return tex;
+                };
+            });
+
+            // Patch VideoTexture if possible
+            safeOverride(THREE, 'VideoTexture', (OrigVideo) => {
+                if (!OrigVideo) return OrigVideo;
+                return function(...args) {
+                    const tex = new OrigVideo(...args);
+                    record('VideoTexture', tex);
+                    return tex;
+                };
+            });
+
+            // Patch TextureLoader.load (prototype should be writable)
+            try {
+                if (!this._orig.TextureLoader_load) this._orig.TextureLoader_load = THREE.TextureLoader.prototype.load;
+                const OrigLoad = this._orig.TextureLoader_load;
+                const self = this;
+                THREE.TextureLoader.prototype.load = function(url, onLoad, onProgress, onError) {
+                    const tex = OrigLoad.call(this, url, (t) => {
+                        try { record('TextureLoader.onLoad', t, { url }); } catch (e) {}
+                        if (onLoad) onLoad(t);
+                    }, onProgress, onError);
+                    try { record('TextureLoader.call', tex, { url }); } catch (e) {}
+                    return tex;
+                };
+                this._textureWatchPatched['TextureLoader_load'] = true;
+            } catch (e) { console.warn('[TextureWatch] failed to patch TextureLoader.load', e); }
+        }
+
+        stopTextureWatch() {
+            if (!this._textureWatchActive) return;
+            this._textureWatchActive = false;
+            try {
+                // Restore only what we patched and only if possible
+                try {
+                    if (this._textureWatchPatched && (this._textureWatchPatched.CanvasTexture === 'assigned' || this._textureWatchPatched.CanvasTexture === 'defined')) {
+                        const desc = Object.getOwnPropertyDescriptor(THREE, 'CanvasTexture') || {};
+                        if (desc.writable) {
+                            THREE.CanvasTexture = this._orig.CanvasTexture;
+                        } else if (desc.configurable) {
+                            Object.defineProperty(THREE, 'CanvasTexture', { value: this._orig.CanvasTexture, writable: true, configurable: true });
+                        } else {
+                            console.warn('[TextureWatch] cannot restore CanvasTexture: property not writable/configurable');
+                        }
+                    }
+                } catch (e) { console.warn('[TextureWatch] restore CanvasTexture failed', e); }
+
+                try {
+                    if (this._textureWatchPatched && (this._textureWatchPatched.VideoTexture === 'assigned' || this._textureWatchPatched.VideoTexture === 'defined')) {
+                        const desc2 = Object.getOwnPropertyDescriptor(THREE, 'VideoTexture') || {};
+                        if (desc2.writable) {
+                            THREE.VideoTexture = this._orig.VideoTexture;
+                        } else if (desc2.configurable) {
+                            Object.defineProperty(THREE, 'VideoTexture', { value: this._orig.VideoTexture, writable: true, configurable: true });
+                        } else {
+                            console.warn('[TextureWatch] cannot restore VideoTexture: property not writable/configurable');
+                        }
+                    }
+                } catch (e) { console.warn('[TextureWatch] restore VideoTexture failed', e); }
+
+                try {
+                    if (this._textureWatchPatched && this._textureWatchPatched.TextureLoader_load && this._orig && this._orig.TextureLoader_load) {
+                        THREE.TextureLoader.prototype.load = this._orig.TextureLoader_load;
+                    }
+                } catch (e) { console.warn('[TextureWatch] restore TextureLoader.load failed', e); }
+
+            } catch (e) { console.warn('Failed to fully restore original texture constructors:', e); }
+            console.info('[TextureWatch] stopped. Recorded entries:', (this._textureCreationLog && this._textureCreationLog.length) || 0);
+        }
+
+        dumpTextureCreationLog() {
+            if (!this._textureCreationLog) {
+                console.warn('No texture creation log found. Call startTextureWatch() first.');
+                return;
+            }
+            console.table(this._textureCreationLog.map((e) => ({ time: new Date(e.time).toISOString(), type: e.type, uuid: e.uuid, size: e.size, texturesNow: e.refs }))); 
+            return this._textureCreationLog;
+        }
+
+        /**
+         * Polling watcher: periodically sample renderer.info.memory.textures and record increases.
+         * Useful when constructors are read-only and monkey-patching isn't possible.
+         * Call from console: app.contents.startTexturePoll(200, true);
+         * Params: intervalMs = milliseconds between samples (default 250), dumpOnIncrease = call logTextureStats() when increase detected
+         */
+        startTexturePoll(intervalMs = 250, dumpOnIncrease = false) {
+            if (!this.app || !this.app.renderer) {
+                console.warn('No app/renderer available to poll');
+                return;
+            }
+            if (this._texturePollActive) return;
+            this._texturePollActive = true;
+            this._texturePollLog = [];
+            this._texturePollLast = (this.app.renderer.info && this.app.renderer.info.memory) ? this.app.renderer.info.memory.textures : 0;
+            this._texturePollHandle = setInterval(() => {
+                try {
+                    const cur = (this.app.renderer.info && this.app.renderer.info.memory) ? this.app.renderer.info.memory.textures : 0;
+                    if (cur > this._texturePollLast) {
+                        const entry = { time: Date.now(), previous: this._texturePollLast, current: cur };
+                        if (dumpOnIncrease) {
+                            try {
+                                const stats = this.logTextureStats();
+                                entry.snapshot = stats && stats.list ? stats.list.slice(0, 50) : null;
+                            } catch (e) { entry.snapshot = null; }
+                        }
+                        entry.stack = (new Error()).stack;
+                        this._texturePollLog.push(entry);
+                        console.warn('[TexturePoll] textures increased', entry.previous, '->', entry.current);
+                    }
+                    this._texturePollLast = cur;
+                } catch (e) {
+                    // ignore
+                }
+            }, intervalMs);
+            console.info('[TexturePoll] started; intervalMs=', intervalMs, 'dumpOnIncrease=', !!dumpOnIncrease);
+        }
+
+        stopTexturePoll() {
+            if (!this._texturePollActive) return;
+            clearInterval(this._texturePollHandle);
+            this._texturePollActive = false;
+            console.info('[TexturePoll] stopped. Recorded entries:', (this._texturePollLog && this._texturePollLog.length) || 0);
+        }
+
+        dumpTexturePollLog() {
+            if (!this._texturePollLog) {
+                console.warn('No texture poll log found. Call startTexturePoll() first.');
+                return;
+            }
+            console.table(this._texturePollLog.map(e => ({ time: new Date(e.time).toISOString(), prev: e.previous, cur: e.current })));
+            return this._texturePollLog;
+        }
     // spawnRandomBubble() {
     //     // bubbles disabled
     // }
 
     spawnRandomRock() {
         // choose random x,z inside floor area
-        const area = 40;
+        // plane is 20x20 centered at origin -> radius is 10
+        const area = 9.5;
         const x = (Math.random() * 2 - 1) * area;
         const z = (Math.random() * 2 - 1) * area;
         const y = 0.05; // sit on plane
         
         // tiny rocks, varying sizes
-        const size = 0.03 + Math.random() * 0.5;
+        const size = 0.2 + Math.random() * 0.5;
         const rock = new MyRock({ size: size, detail: 1 });
         rock.position.set(x, y, z);
         // random rotation
@@ -991,13 +1090,16 @@ class MyContents  {
     }
 
     spawnRandomCoral() {
-        const cx = (Math.random() * 2 - 1) * 35;
-        const cz = (Math.random() * 2 - 1) * 35;
+        // spawn corals within plane bounds (plane size 20 -> +/-10)
+        const cx = (Math.random() * 2 - 1) * 9.5;
+        const cz = (Math.random() * 2 - 1) * 9.5;
         const cy = 0; // sit on plane
-        const size = 1.2 + Math.random() * 1.0;
+        const size = 1.7 + Math.random() * 1.0;
         const complexity = 5 + Math.floor(Math.random() * 6); // 5..10
         const color = new THREE.Color().setHSL(0.02 + Math.random() * 0.25, 0.6, 0.5);
         const coral = new MyCoral({ size: size, complexity: complexity, color: color.getHex(), texture: this.coralTexture });
+        // allow coral instances to access app.camera for proper LOD updates
+        coral.app = this.app;
         coral.position.set(cx, cy, cz);
         // Enable shadows on all coral meshes (including LOD levels)
         coral.traverse((child) => {
@@ -1021,7 +1123,8 @@ class MyContents  {
 
     spawnRandomStarfish() {
         // choose random x,z inside floor area (approx -35..35) and y slightly above plane
-        const area = 35;
+        // limit starfish to plane bounds (plane size 20 -> +/-10)
+        const area = 9.5;
         const x = (Math.random() * 2 - 1) * area;
         const z = (Math.random() * 2 - 1) * area;
         const y = 0.02 + Math.random() * 0.06;
@@ -1273,10 +1376,6 @@ class MyContents  {
         }
         submarineCollisionTime = now() - submarineCollisionStart;
 
-        const instancedCoralStart = now();
-        try { this._syncCoralInstancedTransforms(); } catch (e) {}
-        instancedCoralTime = now() - instancedCoralStart;
-
         if (this.app.activeCameraName === 'Submarine' && this.submarine) {
             const rotY = this.submarine.rotation.y + this.submarine.periscopeGroup.rotation.y;
             const cosY = Math.cos(rotY);
@@ -1398,7 +1497,7 @@ class MyContents  {
         }
     }
 
-    _findFreeTVPosition(range = 30, minDist = 1.6, maxAttempts = 40, extra = []) {
+    _findFreeTVPosition(range = 10, minDist = 1.6, maxAttempts = 40, extra = []) {
         const candidates = [];
         const pushPos = (obj) => {
             if (!obj || !obj.getWorldPosition) return;
