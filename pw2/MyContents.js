@@ -5,6 +5,7 @@ import { MyRock } from './MyRock.js';
 import { MyCoral } from './MyCoral.js';
 import { MySubmarine } from './MySubmarine.js';
 import { MyFlock } from './MyFlock.js';
+import { MyCollisionManager } from './MyCollisionManager.js';
 import { MyStarfish } from './MyStarfish.js';
 import { MyTv } from './MyTv.js';
 import { MyVent } from './MyVent.js';
@@ -33,7 +34,7 @@ class MyContents  {
     this.enableCollisions = false;
 
         // obstacle list for simple collision detection
-        this._obstacles = [];
+    this._obstacles = [];
         
 
         // Scene graph groups for organization
@@ -118,6 +119,9 @@ class MyContents  {
         this._tmpVec3 = new THREE.Vector3();
         this._tmpMat = new THREE.Matrix4();
         this._subWorldVertices = []; // Reusable array for collision vertices
+
+    // Create collision manager instance here so it's available to instance methods
+    this.collisionManager = new MyCollisionManager(this.app, { bvhOptions: this.bvhOptions, getBVHOptionsForMesh: this._getBVHOptionsForMesh });
 
         // multiple bubbles (disabled)
         // this.bubblePool = [];           // array of MyBubble instances
@@ -393,7 +397,8 @@ class MyContents  {
 
         // Create a flock using MyFlock which will manage fish movement and animation.
     // Plane is 20x20 (half-size 10) — ensure flock spawns and is contained within the aquarium
-    this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 8.0, sceneBounds: 9.6, scalesTexture: this.scalesTexture });
+    // raise initial flock center Y so fish spawn and swim higher above the seafloor
+    this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 4.0, 0), spawnRadius: 8.0, sceneBounds: 9.6, scalesTexture: this.scalesTexture });
         this.fishGroup.add(this.flock.group);
 
         // Add a hydrothermal vent (GPU particles)
@@ -567,131 +572,11 @@ class MyContents  {
         } catch (e) { /* ignore */ }
     }
 
-    // Build list of obstacle simple bounding spheres from scene groups
-    buildObstacleList() {
-        this._obstacles.length = 0;
-        const addMesh = (obj) => {
-            if (!obj || !obj.isMesh) return;
-            const geom = obj.geometry;
-            if (!geom) return;
-            if (!geom.boundingSphere) geom.computeBoundingSphere();
-            const bs = geom.boundingSphere.clone();
-            // account for object scale
-            const scale = new THREE.Vector3();
-            obj.getWorldScale(scale);
-            const maxScale = Math.max(scale.x, scale.y, scale.z);
-            const radius = (bs ? bs.radius : 0.5) * maxScale;
-            const center = new THREE.Vector3();
-            obj.getWorldPosition(center);
-            this._obstacles.push({ obj, center, radius });
-        };
-        // add corals and rocks
-        this.coralsGroup.traverse(addMesh);
-        this.rocksGroup.traverse(addMesh);
-        // submarine root mesh(s)
-        if (this.submarine) this.submarine.traverse(addMesh);
-    }
-
-    // Update obstacle world positions (call each frame before collision queries)
-    _updateObstacles() {
-        for (const o of this._obstacles) {
-            if (!o.obj) continue;
-            o.obj.getWorldPosition(o.center);
-            // update radius if scale changed
-            const scale = new THREE.Vector3();
-            o.obj.getWorldScale(scale);
-            const maxScale = Math.max(scale.x, scale.y, scale.z);
-            if (o.obj.geometry && o.obj.geometry.boundingSphere) {
-                o.radius = o.obj.geometry.boundingSphere.radius * maxScale;
-            }
-        }
-    }
-
-    // Return obstacle entries near given point within distance (simple sphere test)
-    getObstaclesNear(point, distance) {
-        const res = [];
-        for (const o of this._obstacles) {
-            const d = o.center.distanceTo(point);
-            if (d <= (o.radius + distance)) res.push(o);
-        }
-        return res;
-    }
-
-    // Return collisions detected against BVH-indexed meshes.
-    // For each mesh that has a boundsTree, shapecast its BVH and test triangles
-    // close to `point` within `radius`. Returns array of { mesh, triangleIndex, closest, distance, penetration, normal }
-    // optional `candidates` is an array of Mesh objects to limit shapecast work
-    getBVHCollisions(point, radius, candidates = null) {
-        const collisions = [];
-        if (!point || radius <= 0) return collisions;
-
-        const triA = new THREE.Vector3();
-        const triB = new THREE.Vector3();
-        const triC = new THREE.Vector3();
-        const closest = new THREE.Vector3();
-
-        // choose iteration set: provided candidates (fast-path) or all stored BVH helpers
-        const iterMeshes = [];
-        if (Array.isArray(candidates) && candidates.length > 0) {
-            for (const m of candidates) {
-                if (m && m.isMesh) iterMeshes.push(m);
-            }
-        } else {
-            for (const entry of this._bvhHelpers.values()) {
-                if (!entry || !entry.mesh) continue;
-                iterMeshes.push(entry.mesh);
-            }
-        }
-        for (const mesh of iterMeshes) {
-            if (mesh.visible === false) continue;
-
-            const geom = mesh.geometry;
-            if (!geom || !geom.boundsTree) continue;
-            const posAttr = geom.getAttribute('position');
-            const index = geom.index;
-            // shapecast through this mesh's BVH
-            try {
-                geom.boundsTree.shapecast({
-                    intersectsBounds: box => box.distanceToPoint(point) <= radius,
-                    intersectsTriangle: (tri, triangleIndex) => {
-                        // compute triangle vertex positions robustly from geometry
-                        let i0, i1, i2;
-                        if (index && index.array) {
-                            const ia = index.array[triangleIndex * 3 + 0];
-                            const ib = index.array[triangleIndex * 3 + 1];
-                            const ic = index.array[triangleIndex * 3 + 2];
-                            i0 = ia; i1 = ib; i2 = ic;
-                        } else {
-                            i0 = triangleIndex * 3 + 0;
-                            i1 = triangleIndex * 3 + 1;
-                            i2 = triangleIndex * 3 + 2;
-                        }
-                        triA.set(posAttr.getX(i0), posAttr.getY(i0), posAttr.getZ(i0));
-                        triB.set(posAttr.getX(i1), posAttr.getY(i1), posAttr.getZ(i1));
-                        triC.set(posAttr.getX(i2), posAttr.getY(i2), posAttr.getZ(i2));
-                        // transform triangle verts to world space
-                        mesh.localToWorld(triA);
-                        mesh.localToWorld(triB);
-                        mesh.localToWorld(triC);
-                        // compute closest point on triangle to query point
-                        const triObj = new THREE.Triangle(triA, triB, triC);
-                        triObj.closestPointToPoint(point, closest);
-                        const dist = closest.distanceTo(point);
-                        if (dist <= radius) {
-                            const penetration = radius - dist;
-                            const normal = point.clone().sub(closest);
-                            if (normal.lengthSq() === 0) normal.set((Math.random() - 0.5), 0.1, (Math.random() - 0.5));
-                            normal.normalize();
-                            collisions.push({ mesh, triangleIndex, closest: closest.clone(), distance: dist, penetration, normal });
-                        }
-                    }
-                });
-            } catch (e) {
-                // ignore shapecast errors for this mesh
-            }
-        }
-        return collisions;
-    }
+    // forwarders for backward compatibility (use collisionManager implementations)
+    buildObstacleList() { this.collisionManager.buildObstacleList({ coralsGroup: this.coralsGroup, rocksGroup: this.rocksGroup, submarine: this.submarine }); }
+    _updateObstacles() { this.collisionManager.updateObstacles(); }
+    getObstaclesNear(point, distance) { return this.collisionManager.getObstaclesNear(point, distance); }
+    getBVHCollisions(point, radius, candidates = null) { return this.collisionManager.getBVHCollisions(point, radius, candidates); }
 
             // Toggle BVH helper visualization for the flock
             toggleFlockBVHHelper(visible) {

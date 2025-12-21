@@ -36,9 +36,10 @@ class MyFlock {
   // when fleeing, multiply leader maxSpeed/maxForce by this factor
   this.leaderFleeSpeedFactor = options.leaderFleeSpeedFactor ?? 2.0;
   // minimum allowed Y for leaders (prevent going below plane)
-  this.leaderMinY = options.leaderMinY ?? 0.05;
+  // Raise default so leaders/boids are not hugging the plane
+  this.leaderMinY = options.leaderMinY ?? 1.0;
   // maximum allowed Y for leaders
-  this.leaderMaxY = options.leaderMaxY ?? 4.0;
+  this.leaderMaxY = options.leaderMaxY ?? 10.0;
   // scene bounds used to clamp generated keyframes (same as containment bounds in update)
   this.sceneBounds = options.sceneBounds ?? 12.0;
   // how tightly fish are clustered around their group's center
@@ -107,9 +108,10 @@ class MyFlock {
       const baseHue = (Math.random() * 0.6) + 0.05 + (g / Math.max(1, groupCenters.length)) * 0.2;
       const howMany = this.groupCount > 1 ? this.groupSize : this.count;
       for (let k = 0; k < howMany; k++) {
+        // increase vertical jitter so boids spawn higher above the plane
         const pos = new THREE.Vector3(
           centerG.x + (Math.random() * 2 - 1) * this.intraGroupRadius,
-          centerG.y + (Math.random() * 0.25 - 0.125),
+          centerG.y + (Math.random() * 1.6 - 0.8),
           centerG.z + (Math.random() * 2 - 1) * this.intraGroupRadius
         );
         const size = 0.06 + Math.random() * 0.30; // 0.06 .. 0.36
@@ -171,7 +173,8 @@ class MyFlock {
         for (let k = 0; k < K; k++) {
           // sample positions across a broad area (not strictly circular)
           let px = lc.x + (Math.random() * 2 - 1) * planeExtent;
-          let py = THREE.MathUtils.clamp(lc.y + (Math.random() * 2 - 1) * 1.0, minY, maxY);
+          // allow larger vertical variation for leader keyframes so leaders can roam higher
+          let py = THREE.MathUtils.clamp(lc.y + (Math.random() * 2 - 1) * 2.0, minY, maxY);
           let pz = lc.z + (Math.random() * 2 - 1) * planeExtent;
           // clamp to scene bounds so leaders do not wander outside containment
           const limit = Math.max(1.0, this.sceneBounds - 1.0);
@@ -716,9 +719,9 @@ class MyFlock {
   const bounds = (typeof this.sceneBounds === 'number' && !isNaN(this.sceneBounds)) ? this.sceneBounds : 12;
       const margin = 2.0;
       let nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
-      const minY = 0.05;
-      const maxY = 4.0;
-      nextPos.y = Math.max(minY, Math.min(maxY, nextPos.y));
+  const minY = (typeof this.leaderMinY === 'number') ? this.leaderMinY : 0.05;
+  const maxY = (typeof this.leaderMaxY === 'number') ? this.leaderMaxY : 10.0;
+  nextPos.y = Math.max(minY, Math.min(maxY, nextPos.y));
 
       const steerEdge = new THREE.Vector3();
       const distToPosX = bounds - nextPos.x;

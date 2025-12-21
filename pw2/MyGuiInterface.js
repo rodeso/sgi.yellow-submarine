@@ -389,6 +389,8 @@ class MyGuiInterface  {
                     groupSize: groupSize,
                     center: new THREE.Vector3(0, 1.2, 0),
                     spawnRadius: flockGui.spawnRadius,
+                    // preserve scene bounds from previous flock when recreating
+                    sceneBounds: (flock && typeof flock.sceneBounds === 'number') ? flock.sceneBounds : 9.6,
                     maxSpeed: flockGui.maxSpeed,
                     maxForce: flockGui.maxForce,
                     perception: flockGui.perception,
