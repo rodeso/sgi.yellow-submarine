@@ -581,43 +581,38 @@ class MyFlock {
       }
       avoidanceTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - avoidStart;
 
-      // collisions with scene obstacles using BVH triangle proximity
+      // collisions with scene obstacles — use simple sphere-approx avoidance (fast broadphase only)
       const collisionStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
       try {
         if (this.app && this.app.contents && this.app.contents.enableCollisions) {
           const contents = this.app.contents;
           const boidRadius = (bi.fish.size !== undefined) ? Math.max(0.02, bi.fish.size * 0.4) : 0.12;
-          // narrow-phase: use obstacle bounding-sphere list to find nearby meshes, then shapecast only those
+          // Find nearby obstacle spheres (fast broadphase)
           const nearby = contents.getObstaclesNear(posi, boidRadius + 0.1);
-          let candidateMeshes = [];
           if (nearby && nearby.length > 0) {
             for (const o of nearby) {
-              if (o && o.obj && o.obj.isMesh && o.obj.geometry && o.obj.geometry.boundsTree) candidateMeshes.push(o.obj);
-            }
-          }
-          let collisions = [];
-          if (candidateMeshes.length > 0) {
-            collisions = contents.getBVHCollisions(posi, boidRadius + 0.001, candidateMeshes);
-          }
-          if (collisions && collisions.length > 0) {
-            for (const c of collisions) {
-              const dir = posi.clone().sub(c.closest);
-              const d = dir.length();
-              if (d <= 1e-6) {
-                dir.set((Math.random() - 0.5), 0.1, (Math.random() - 0.5)).normalize();
-              } else dir.normalize();
-              const penetration = c.penetration;
-              if (penetration > 0) {
-                const push = dir.multiplyScalar(penetration * 1.2);
+              if (!o || !o.center) continue;
+              const d = posi.distanceTo(o.center);
+              const allowed = (o.radius || 0) + boidRadius;
+              if (d < allowed && d > 0) {
+                const penetration = allowed - d;
+                const dir = posi.clone().sub(o.center).normalize();
+                const push = dir.clone().multiplyScalar(penetration * 1.2);
                 bi.fish.position.add(push);
                 vel_i.add(dir.multiplyScalar(this.maxSpeed * 0.6));
+                // throttle debug logs
                 try {
                   const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
                   if (contents && (now - (contents._lastCollisionLog || 0) > 500)) {
-                    //console.log('Boid BVH collision: boid', i, 'penetration', penetration.toFixed(3), 'mesh', (c.mesh && c.mesh.name) ? c.mesh.name : c.mesh && c.mesh.uuid);
                     contents._lastCollisionLog = now;
                   }
                 } catch (e) {}
+              } else if (d <= 1e-6) {
+                // degenerate case: push randomly
+                const dir = new THREE.Vector3((Math.random() - 0.5), 0, (Math.random() - 0.5)).normalize();
+                const push = dir.multiplyScalar(0.05);
+                bi.fish.position.add(push);
+                vel_i.add(dir.multiplyScalar(this.maxSpeed * 0.3));
               }
             }
           }

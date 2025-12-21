@@ -356,6 +356,69 @@ class MyGuiInterface  {
         
         warningLightFolder.close();
         
+        // BVH / Collision debug controls
+        const bvhFolder = this.datgui.addFolder('BVH / Collision');
+        const bvhGui = {
+            enableCollisions: (this.contents) ? !!this.contents.enableCollisions : false,
+            showCollider: (this.contents && this.contents.collisionManager && this.contents.collisionManager.levelCollider) ? !!this.contents.collisionManager.levelCollider.visible : false,
+            showBVHHelpers: (this.contents && this.contents.collisionManager) ? !!this.contents.collisionManager.showBVHHelper : false,
+            visualizeDepth: 7,
+            rebuildCollider: () => {
+                try {
+                    if (this.contents && this.contents.buildAllBVHHelpers) {
+                        // force rebuild of helpers (also triggers BVH builds if needed)
+                        this.contents.buildAllBVHHelpers(true);
+                    }
+                } catch (e) { console.warn('Failed to rebuild BVH helpers', e); }
+            }
+        };
+
+        bvhFolder.add(bvhGui, 'showCollider').name('Show Merged Collider').onChange((v) => {
+            try {
+                if (this.contents && this.contents.collisionManager && this.contents.collisionManager.levelCollider) {
+                    this.contents.collisionManager.levelCollider.visible = v;
+                }
+            } catch (e) { /* ignore */ }
+        });
+
+        bvhFolder.add(bvhGui, 'showBVHHelpers').name('Show BVH Helpers').onChange((v) => {
+            try {
+                if (this.contents && this.contents.collisionManager) {
+                    this.contents.collisionManager.toggleAllBVHHelpers(v);
+                }
+            } catch (e) { /* ignore */ }
+        });
+
+        
+
+        // Enable/disable collisions (moved from BVH Acceleration)
+        bvhFolder.add(bvhGui, 'enableCollisions').name('Enable Collisions').onChange((v) => {
+            try {
+                if (this.contents) {
+                    this.contents.enableCollisions = v;
+                    console.log('Collisions:', v);
+                }
+            } catch (e) {}
+        });
+
+        const depthController = bvhFolder.add(bvhGui, 'visualizeDepth', 1, 20, 1).name('Helper Depth').onChange((v) => {
+            try {
+                if (this.contents && this.contents.collisionManager) {
+                    for (const entry of this.contents.collisionManager._bvhHelpers.values()) {
+                        try {
+                            if (entry && entry.helper) {
+                                entry.helper.depth = v;
+                                if (typeof entry.helper.update === 'function') entry.helper.update();
+                            }
+                        } catch (ex) {}
+                    }
+                }
+            } catch (e) {}
+        });
+
+        bvhFolder.add(bvhGui, 'rebuildCollider').name('Rebuild BVH Colliders');
+        bvhFolder.close();
+        
         // Flock folder - controls for boids
         const flockFolder = this.datgui.addFolder('Flock');
         const flock = this.contents.flock;
@@ -434,16 +497,10 @@ class MyGuiInterface  {
             }
         });
 
-        bvHFolder.add(this.contents, 'enableCollisions').name('Enable Collisions').onChange((v) => {
-            this.contents.enableCollisions = v;
-            console.log('Collisions:', v);
-        });
 
         // removed: Show Collision Sphere control (not needed by default)
 
-        bvHFolder.add(this.contents, 'showBVHHelper').name('Show All BVH Helpers').onChange((v) => {
-            this.contents.toggleAllBVHHelpers(v);
-        });
+        // NOTE: 'Enable Collisions' and 'Show All BVH Helpers' moved to BVH / Collision folder
 
         bvHFolder.close();
 
