@@ -256,207 +256,7 @@ class MyContents  {
         } );
 
     }
-
-    _syncCoralInstancedTransforms() {
-        if (!this._coralInstancedGroups) return;
-        if (!this.app || !this.app.camera) return;
-
-        const dummyMat = new THREE.Matrix4();
-        const camPos = this.app.camera.position;
-        const tmpPos = new THREE.Vector3();
-        const tmpScale = new THREE.Vector3();
-        const tmpQuat = new THREE.Quaternion();
-
-        for (const group of this._coralInstancedGroups) {
-            const { mesh, mapping } = group;
-            let needsUpdate = false;
-
-            for (const entry of mapping) {
-                const { coral, start, count, localMatrices } = entry;
-                
-                coral.updateMatrixWorld(); 
-                const coralMatrix = coral.matrixWorld;
-                
-                // Check distance for LOD logic
-                coral.getWorldPosition(tmpPos);
-                const dist = tmpPos.distanceTo(camPos);
-                
-                // Show instanced mesh ONLY in the Mid range [10, 15)
-                // (Matches MyCoral.js LOD levels: 0->High, 10->Mid, 15->Low)
-                const visible = (dist >= 10.0 && dist < 15.0);
-
-                if (visible) {
-                    for (let i = 0; i < count; i++) {
-                        // World = CoralWorld * Local
-                        dummyMat.copy(localMatrices[i]).premultiply(coralMatrix);
-                        mesh.setMatrixAt(start + i, dummyMat);
-                    }
-                } else {
-                    // Hide by scaling to zero
-                    for (let i = 0; i < count; i++) {
-                        // We must preserve position for bounding box reasons? 
-                        // No, just scale to 0 at the coral's position.
-                        coralMatrix.decompose(tmpPos, tmpQuat, tmpScale);
-                        tmpScale.setScalar(0);
-                        dummyMat.compose(tmpPos, tmpQuat, tmpScale);
-                        mesh.setMatrixAt(start + i, dummyMat);
-                    }
-                }
-                needsUpdate = true;
-            }
-
-            if (needsUpdate) {
-                mesh.instanceMatrix.needsUpdate = true;
-            }
-        }
-    }
-
-    /**
-     * Merge mid-detail coral LOD meshes into InstancedMesh groups grouped by material key.
-     * This reduces draw calls for the mid LOD (branches) while leaving full-detail
-     * LODs untouched.
-     */
-    _mergeCoralLODs() {
-        if (!this.coralsGroup) return;
-
-        // We will merge the "Mid" LOD (index 1) from all corals into a single InstancedMesh per texture.
-        // This preserves the unique structure of each coral (by copying its branch instances)
-        // but draws them all in one go.
-
-        const groups = new Map(); // key: textureUUID -> { texture, entries: [] }
-
-        this.coralsGroup.updateMatrixWorld(true);
-
-        for (const coral of this.coralsGroup.children) {
-            if (!coral || !coral.lod) continue;
-            
-            // Target LOD 1 (Mid) - index 1
-            // If not available, fallback to 0
-            let lodLevel = coral.lod.children[1];
-            if (!lodLevel) lodLevel = coral.lod.children[0];
-            if (!lodLevel) continue;
-
-            // Find the inner InstancedMesh (branches)
-            let branchMesh = null;
-            lodLevel.traverse(child => {
-                if (child.isInstancedMesh && child.name === 'branches') {
-                    branchMesh = child;
-                }
-            });
-
-            if (!branchMesh) continue;
-
-            // Key by texture (or 'no-texture')
-            const mat = branchMesh.material;
-            const tex = mat.map;
-            const key = tex ? tex.uuid : 'no-tex';
-
-            if (!groups.has(key)) {
-                groups.set(key, { 
-                    texture: tex, 
-                    baseMaterial: mat,
-                    baseGeometry: branchMesh.geometry, // Assume all use same cylinder geo
-                    totalInstances: 0,
-                    coralEntries: [] 
-                });
-            }
-
-            const group = groups.get(key);
-            group.totalInstances += branchMesh.count;
-            group.coralEntries.push({
-                coral: coral,
-                branchMesh: branchMesh,
-                count: branchMesh.count
-            });
-
-            // Replace the original LOD level 1 (Mid) with an empty group
-            // so the original LOD system renders "nothing" in the [10, 15) range.
-            // Our InstancedMesh will fill this gap.
-            // Note: LOD.levels is sorted by distance. We assume index 1 is the one at distance 10.
-            if (coral.lod.levels && coral.lod.levels.length > 1) {
-                // Find the level with distance ~10
-                const levelIndex = coral.lod.levels.findIndex(l => Math.abs(l.distance - 10) < 0.1);
-                if (levelIndex >= 0) {
-                    const originalObj = coral.lod.levels[levelIndex].object;
-                    coral.lod.remove(originalObj);
-                    coral.lod.addLevel(new THREE.Group(), 10);
-                }
-            }
-            
-            // Ensure LOD is visible so it handles High (<10) and Low (>15) levels
-            coral.lod.visible = true; 
-        }
-
-        this._coralInstancedGroups = [];
-
-        for (const [key, group] of groups) {
-            // Create the mega InstancedMesh
-            // Clone material to enable vertex colors (for instance color)
-            const newMat = group.baseMaterial.clone();
-            newMat.color.setHex(0xffffff); // Ensure base color is white so instance colors work correctly
-            
-            const megaMesh = new THREE.InstancedMesh(
-                group.baseGeometry,
-                newMat,
-                group.totalInstances
-            );
-            megaMesh.name = 'CoralMegaInstanced_' + key;
-            megaMesh.castShadow = true;
-            megaMesh.receiveShadow = true;
-            megaMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-
-            let currentIndex = 0;
-            const mapping = []; // { coral, start, count, localMatrices }
-
-            const dummyObj = new THREE.Object3D();
-
-            for (const entry of group.coralEntries) {
-                const { coral, branchMesh, count } = entry;
-                
-                const branchLocalMatrices = [];
-                
-                for (let i = 0; i < count; i++) {
-                    branchMesh.getMatrixAt(i, dummyObj.matrix);
-                    branchLocalMatrices.push(dummyObj.matrix.clone());
-                    
-                    // For initialization:
-                    const worldMat = dummyObj.matrix.clone().premultiply(coral.matrixWorld);
-                    megaMesh.setMatrixAt(currentIndex + i, worldMat);
-                    
-                    megaMesh.setColorAt(currentIndex + i, branchMesh.material.color);
-                }
-
-                mapping.push({
-                    coral: coral,
-                    start: currentIndex,
-                    count: count,
-                    localMatrices: branchLocalMatrices
-                });
-
-                currentIndex += count;
-            }
-
-            megaMesh.instanceMatrix.needsUpdate = true;
-            if (megaMesh.instanceColor) megaMesh.instanceColor.needsUpdate = true;
-
-            if (this.app && this.app.scene) this.app.scene.add(megaMesh);
-            else this.coralsGroup.add(megaMesh);
-
-            this._coralInstancedGroups.push({
-                mesh: megaMesh,
-                mapping: mapping
-            });
-            // Remove original per-coral mid-detail instanced meshes so they don't render
-            try {
-                for (const entry of group.coralEntries) {
-                    const bm = entry.branchMesh;
-                    if (bm && bm.parent) {
-                        try { bm.parent.remove(bm); } catch (e) { /* ignore */ }
-                    }
-                }
-            } catch (e) { /* ignore cleanup errors */ }
-        }
-    }
+  
     /**
      * initializes the contents
      */
@@ -535,25 +335,11 @@ class MyContents  {
             this.spawnRandomCoral();
         }
 
-        // Merge distant coral LODs into InstancedMeshes to reduce draw calls
-        try {
-            this._mergeCoralLODs();
-        } catch (e) { /* non-fatal */ }
 
 
         // spawn 15 starfish randomly using tessellated textured geometry
         for (let i = 0; i < 15; ++i) this.spawnRandomStarfish();
 
-        // Intentionally do NOT apply the Perlin-noise shader to any corals at startup.
-        // The previous behavior applied the shader only to the first coral; earlier
-        // this was temporarily changed to apply to all corals. The user requested the
-        // opposite (no automatic shader application), so we leave corals with their
-        // default materials and allow explicit runtime/manual application instead.
-
-        // bubbles disabled: skip initial bubble spawn
-        // for (let i = 0; i < this.initialBubbles; ++i) {
-        //     this.spawnRandomBubble();
-        // }
 
         // Create a flock using MyFlock which will manage fish movement and animation.
     this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 15.0, scalesTexture: this.scalesTexture });
@@ -1587,10 +1373,6 @@ class MyContents  {
             } catch (e) { console.warn("Collision error:", e); }
         }
         submarineCollisionTime = now() - submarineCollisionStart;
-
-        const instancedCoralStart = now();
-        try { this._syncCoralInstancedTransforms(); } catch (e) {}
-        instancedCoralTime = now() - instancedCoralStart;
 
         if (this.app.activeCameraName === 'Submarine' && this.submarine) {
             const rotY = this.submarine.rotation.y + this.submarine.periscopeGroup.rotation.y;
