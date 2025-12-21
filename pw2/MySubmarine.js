@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ShieldShader } from './shaders/ShieldShader.js';
 
 /**
  * MySubmarine: A controllable submarine with first-person camera
@@ -345,41 +346,17 @@ class MySubmarine extends THREE.Object3D {
         this.shieldParts = [];
         const margin = 0.25;
 
-        const uniforms = {
-            c: { value: 1.0 },
-            p: { value: 1.4 },
-            glowColor: { value: new THREE.Color(0xffff00) }
-        };
-
-        const vert = `
-            uniform float c;
-            uniform float p;
-            varying float intensity;
-            void main() 
-            {
-                vec3 vNormal = normalize( normalMatrix * normal );
-                vec3 vViewPosition = - ( modelViewMatrix * vec4( position, 1.0 ) ).xyz;
-                vec3 vView = normalize( vViewPosition );
-                intensity = pow( c - dot(vNormal, vView), p );
-                
-                gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
-            }
-        `;
-
-        const frag = `
-            uniform vec3 glowColor;
-            varying float intensity;
-            void main() 
-            {
-                vec3 glow = glowColor * intensity;
-                gl_FragColor = vec4( glow, 1.0 );
-            }
-        `;
+        // Use external shield shader
+        const shader = ShieldShader;
+        const uniforms = THREE.UniformsUtils.clone(shader.uniforms);
+        uniforms['c'].value = 1.0;
+        uniforms['p'].value = 1.4;
+        uniforms['glowColor'].value = new THREE.Color(0xffff00);
 
         const baseMaterial = new THREE.ShaderMaterial({
             uniforms: uniforms,
-            vertexShader: vert,
-            fragmentShader: frag,
+            vertexShader: shader.vertexShader,
+            fragmentShader: shader.fragmentShader,
             side: THREE.FrontSide,
             blending: THREE.AdditiveBlending,
             transparent: true,
