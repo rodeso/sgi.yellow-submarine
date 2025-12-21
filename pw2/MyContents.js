@@ -258,16 +258,16 @@ class MyContents  {
         this.sunLight.shadow.camera.near = 1;
         this.sunLight.shadow.camera.far = 100;
         this.sunLight.visible = true;
-    // small bias to reduce shadow acne
-    if (this.sunLight.shadow && this.sunLight.shadow.bias === undefined) this.sunLight.shadow.bias = -0.0005;
+        // small bias to reduce shadow acne
+        if (this.sunLight.shadow && this.sunLight.shadow.bias === undefined) this.sunLight.shadow.bias = -0.0005;
         // add to scene (target is already set above)
-    this.app.scene.add(this.sunLight);
-    this.app.scene.add(this.sunLight.target);
+        this.app.scene.add(this.sunLight);
+        this.app.scene.add(this.sunLight.target);
 
 
-    // Create a Plane Mesh with basic material (floor/background)
-    // add sufficient segments so displacement/normal details can bend the mesh locally
-    let plane = new THREE.PlaneGeometry( 20, 20, 20, 20 );
+        // Create a Plane Mesh with basic material (floor/background)
+        // add sufficient segments so displacement/normal details can bend the mesh locally
+        let plane = new THREE.PlaneGeometry( 20, 20, 20, 20 );
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
         this.planeMesh.position.y = -0;
@@ -292,41 +292,41 @@ class MyContents  {
         this.app.scene.add(this.fishGroup);
         this.app.scene.add(this.ventsGroup);
 
-    const planeSize = 20; // matches PlaneGeometry(20,20)
-    const half = planeSize / 2;
-    // Make walls tall enough to reach the marine snow spawn height.
-    // Marine snow is created with height = 12, so set wallHeight = marineSnowHeight + extendDown
-    const wallHeight = 13;
-    const wallThickness = 0.2;
-    const glassThickness = 0.05;
-    // extend walls slightly below the plane to hide displaced terrain edges
-    const extendDown = 1.0;
-    const wallPosY = (wallHeight / 2) - extendDown;
+        const planeSize = 20; // matches PlaneGeometry(20,20)
+        const half = planeSize / 2;
+        // Make walls tall enough to reach the marine snow spawn height.
+        // Marine snow is created with height = 12, so set wallHeight = marineSnowHeight + extendDown
+        const wallHeight = 13;
+        const wallThickness = 0.2;
+        const glassThickness = 0.05;
+        // extend walls slightly below the plane to hide displaced terrain edges
+        const extendDown = 1.0;
+        const wallPosY = (wallHeight / 2) - extendDown;
 
-    // -X wall (left) -- oriented along Z (white walls as requested)
-    const leftWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0xffffff });
-    leftWall.setPosition(-half - wallThickness / 2, wallPosY, 0);
+        // -X wall (left) -- oriented along Z (white walls as requested)
+        const leftWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0xffffff });
+        leftWall.setPosition(-half - wallThickness / 2, wallPosY, 0);
         this.app.scene.add(leftWall);
 
-    // Do not let the walls cast strong shadows into the aquarium interior
-    // (we still want them to receive light so they look lit)
-    if (leftWall.mesh) { leftWall.mesh.castShadow = false; leftWall.mesh.receiveShadow = true; }
+        // Do not let the walls cast strong shadows into the aquarium interior
+        // (we still want them to receive light so they look lit)
+        if (leftWall.mesh) { leftWall.mesh.castShadow = false; leftWall.mesh.receiveShadow = true; }
 
-    // +X wall (right) -- oriented along Z (white walls as requested)
-    const rightWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0xffffff });
-    rightWall.setPosition(half + wallThickness / 2, wallPosY, 0);
+        // +X wall (right) -- oriented along Z (white walls as requested)
+        const rightWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0xffffff });
+        rightWall.setPosition(half + wallThickness / 2, wallPosY, 0);
         this.app.scene.add(rightWall);
         if (rightWall.mesh) { rightWall.mesh.castShadow = false; rightWall.mesh.receiveShadow = true; }
 
         const backGlass = new MyGlassWall({ width: planeSize, height: wallHeight, thickness: glassThickness, color: 0x88ccee, opacity: 0.25 });
         backGlass.setPosition(0, wallPosY, -half - glassThickness / 2);
         this.app.scene.add(backGlass);
-    // backGlass already has castShadow=false in its class, ensure it receives lighting
-    if (backGlass.mesh) { backGlass.mesh.receiveShadow = true; }
+        // backGlass already has castShadow=false in its class, ensure it receives lighting
+        if (backGlass.mesh) { backGlass.mesh.receiveShadow = true; }
 
-    // +Z wall (front) -- oriented along X (regular wall, white)
-    const frontWall = new MyWall({ width: planeSize, height: wallHeight, thickness: wallThickness, color: 0xffffff });
-    frontWall.setPosition(0, wallPosY, half + wallThickness / 2);
+        // +Z wall (front) -- oriented along X (regular wall, white)
+        const frontWall = new MyWall({ width: planeSize, height: wallHeight, thickness: wallThickness, color: 0xffffff });
+        frontWall.setPosition(0, wallPosY, half + wallThickness / 2);
         this.app.scene.add(frontWall);
         if (frontWall.mesh) { frontWall.mesh.castShadow = false; frontWall.mesh.receiveShadow = true; }
 
@@ -341,51 +341,46 @@ class MyContents  {
 
 
         // Create a flock using MyFlock which will manage fish movement and animation.
-    // Plane is 20x20 (half-size 10) — ensure flock spawns and is contained within the aquarium
-    // raise initial flock center Y so fish spawn and swim higher above the seafloor
-    this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 4.0, 0), spawnRadius: 8.0, sceneBounds: 9.6, scalesTexture: this.scalesTexture });
+        // Plane is 20x20 (half-size 10) — ensure flock spawns and is contained within the aquarium
+        // raise initial flock center Y so fish spawn and swim higher above the seafloor
+        this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 4.0, 0), spawnRadius: 8.0, sceneBounds: 9.6, scalesTexture: this.scalesTexture });
         this.fishGroup.add(this.flock.group);
 
         // Add a hydrothermal vent (GPU particles)
-    // keep vents on the plane area (plane size 20 -> range +/-10)
-    const ventPos = new THREE.Vector3((Math.random() * 2 - 1) * 9.0, 0.0, (Math.random() * 2 - 1) * 9.0);
-        this.hydroVent = new MyVent({ count: 25000, radius: 0.35, height: 5.0, position: ventPos });
-        // build an agglomerate of rocks as the vent base
-        const clusterCount = THREE.MathUtils.randInt(5, 12);
-        for (let i = 0; i < clusterCount; i++) {
-            const offsetR = THREE.MathUtils.randFloat(0.2, 0.8);
-            const offsetA = Math.random() * Math.PI * 2;
-            const ox = Math.cos(offsetA) * offsetR;
-            const oz = Math.sin(offsetA) * offsetR;
-            const size = THREE.MathUtils.randFloat(0.35, 0.75);
-            const rock = new MyRock({ size: size, detail: 1 });
-            rock.position.set(ventPos.x + ox, 0.0, ventPos.z + oz);
-            rock.rotation.y = Math.random() * Math.PI * 2;
-            rock.traverse((child)=>{ if(child.isMesh){ child.castShadow = true; child.receiveShadow = true; } });
-            this.rocksGroup.add(rock);
-        }
+        // keep vents on the plane area (plane size 20 -> range +/-10)
+        const ventPos = new THREE.Vector3((Math.random() * 2 - 1) * 9.0, 0.0, (Math.random() * 2 - 1) * 9.0);
+        this.hydroVent = new MyVent({ count: 25000, radius: 0.35, height: 3.0, position: ventPos });
         this.ventsGroup.add(this.hydroVent);
 
-                // Enable accelerated raycasting on Mesh objects (uses MeshBVH)
-                try {
-                    THREE.Mesh.prototype.raycast = acceleratedRaycast;
-                } catch (e) {
-                    // ignore if not available
-                }
+        // Enable accelerated raycasting on Mesh objects (uses MeshBVH)
+        try {
+            THREE.Mesh.prototype.raycast = acceleratedRaycast;
+        } catch (e) {
+            // ignore if not available
+        }
 
-                // install pointer event for picking (selection)
-                const canvas = this.app && this.app.renderer ? this.app.renderer.domElement : null;
-                if (canvas) {
-                    canvas.addEventListener('pointerdown', this._onPointerDown.bind(this));
-                }
+        // install pointer event for picking (selection)
+        const canvas = this.app && this.app.renderer ? this.app.renderer.domElement : null;
+        if (canvas) {
+            canvas.addEventListener('pointerdown', this._onPointerDown.bind(this));
+        }
 
         // Submarine
         this.submarine = new MySubmarine();
         this.submarine.app = this.app;
         this.submarine.traverse((child) => {
             if (child.isMesh) {
-                child.castShadow = true;
-                child.receiveShadow = true;
+                // Check if this is a shield part (shield parts have renderOrder = 999)
+                const isShieldPart = child.renderOrder === 999 || 
+                                     (this.submarine.shieldParts && this.submarine.shieldParts.includes(child));
+                
+                if (!isShieldPart) {
+                    child.castShadow = true;
+                    child.receiveShadow = true;
+                } else {
+                    child.castShadow = false;
+                    child.receiveShadow = false;
+                }
             }
         });
         this.app.scene.add(this.submarine);
@@ -399,10 +394,9 @@ class MyContents  {
             count: 800
         });
 
-        // Create two retro diving-helmet TVs with video texture at non-overlapping positions
-    const tvPlaced = [];
-    // Restrict TV placement to the plane area (use range 10 to match 20x20 plane)
-    const tvPos1 = this._findFreeTVPosition(8, 1.8, 50, tvPlaced);
+        // TVs
+        const tvPlaced = [];
+        const tvPos1 = this._findFreeTVPosition(8, 1.8, 50, tvPlaced);
         tvPlaced.push(tvPos1.clone());
         this.tv = new MyTv({ scale: 1.0 });
         this.tv.position.copy(tvPos1);
@@ -411,7 +405,7 @@ class MyContents  {
         this.app.scene.add(this.tv);
         
         // Second TV at random position
-    const tvPos2 = this._findFreeTVPosition(10, 1.8, 50, tvPlaced);
+        const tvPos2 = this._findFreeTVPosition(10, 1.8, 50, tvPlaced);
         this.tv2 = new MyTv({ scale: 1.0 });
         this.tv2.position.copy(tvPos2);
         this.tv2.rotation.y = Math.random() * Math.PI * 2;
@@ -424,7 +418,7 @@ class MyContents  {
         if (this.flock) this.flock.addAvoidTarget(this.submarine, 4.0, 4.0);
 
 
-       // Build a single merged BVH collider for static geometry using StaticGeometryGenerator
+        // Build a single merged BVH collider for static geometry using StaticGeometryGenerator
 
         // Collect static scene roots (don't clone meshes) and let the
         // StaticGeometryGenerator apply each mesh.matrixWorld so positions
