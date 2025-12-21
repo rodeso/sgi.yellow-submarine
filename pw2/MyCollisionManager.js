@@ -7,6 +7,9 @@ export class MyCollisionManager {
         this.bvhOptions = options.bvhOptions || { maxLeafTris: 15 };
         this.getBVHOptionsForMesh = options.getBVHOptionsForMesh || (() => this.bvhOptions);
         
+        // The single merged level collider mesh
+        this.levelCollider = null;
+
         this._obstacles = [];
         this._bvhHelpers = new Map();
         this.showBVHHelper = false;
@@ -20,117 +23,123 @@ export class MyCollisionManager {
     }
 
     /**
-     * Resolves collisions for a kinematic object (Submarine) against a list of static meshes.
-     * Unlike the falling spheres example, this modifies the object position directly to 
-     * push it out of geometry, rather than using physics forces.
-     * * @param {THREE.Object3D} object - The moving object (Submarine)
+     * Resolves collisions for a kinematic object (Submarine) against the merged level collider.
+     * @param {THREE.Object3D} object - The moving object (Submarine)
      * @param {number} radius - The radius of the object's collision sphere
-     * @param {Array<THREE.Mesh>} meshes - List of candidate meshes to check against
      */
-    resolveCollisions(object, radius, meshes) {
-        if (!object || !meshes || meshes.length === 0) return;
+    resolveCollisions(object, radius) {
+        if (!object || !this.levelCollider) return;
+
+        const mesh = this.levelCollider;
+
+        if (!mesh.geometry || !mesh.geometry.boundsTree) return;
 
         // 1. Setup the world-space sphere for the object
-        // We assume the object's origin is roughly its center. 
-        // If not, offset this.tempVec accordingly.
         object.getWorldPosition(this.tempVec);
         
         // Define the sphere in World Space
         const worldSphere = { center: this.tempVec.clone(), radius: radius };
 
-        let collisionOccurred = false;
+        // 2. Transform the World Space sphere into the Mesh's Local Space
+        // Note: For a StaticGeometryGenerator merged mesh at (0,0,0), this is usually Identity,
+        // but we keep the transform logic to be robust if the collider moves.
+        this.inverseMatrix.copy(mesh.matrixWorld).invert();
+        this.tempSphere.copy(worldSphere).applyMatrix4(this.inverseMatrix);
 
-        // 2. Iterate over all candidate meshes
-        for (const mesh of meshes) {
-            if (!mesh.geometry || !mesh.geometry.boundsTree) continue;
-
-            // Transform the World Space sphere into the Mesh's Local Space
-            this.inverseMatrix.copy(mesh.matrixWorld).invert();
-            this.tempSphere.copy(worldSphere).applyMatrix4(this.inverseMatrix);
-
-            // Adjust radius for scale (approximate by taking max scale component)
-            // This ensures the sphere isn't too small inside a scaled-up mesh
-            const scale = mesh.scale; 
-            const maxScale = Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
-            // In local space, the sphere needs to be larger if the mesh is scaled up, 
-            // but we usually want to check: "Does local geometry hit local sphere?"
-            // To be accurate: WorldRadius / MaxScale = LocalRadius
-            if (maxScale !== 0) {
-                this.tempSphere.radius = radius / maxScale;
-            }
-
-            // 3. Perform the BVH Shapecast (The core logic from the example)
-            mesh.geometry.boundsTree.shapecast({
-
-                intersectsBounds: box => {
-                    return box.intersectsSphere(this.tempSphere);
-                },
-
-                intersectsTriangle: tri => {
-                    // get delta between closest point on triangle and center
-                    tri.closestPointToPoint(this.tempSphere.center, this.deltaVec);
-                    this.deltaVec.sub(this.tempSphere.center);
-                    
-                    const distance = this.deltaVec.length();
-                    
-                    if (distance < this.tempSphere.radius) {
-                        // Collision detected!
-                        
-                        // Calculate how deep we are inside (penetration depth)
-                        const penetration = this.tempSphere.radius - distance;
-                        
-                        // Normalize deltaVec to get the direction OUT of the wall
-                        this.deltaVec.normalize();
-
-                        // Move the LOCAL sphere out
-                        this.tempSphere.center.addScaledVector(this.deltaVec, -penetration);
-
-                        // 4. Transform the correction back to World Space and apply to object
-                        // We need to calculate the push vector in world space.
-                        // Vector transformation: Direction * Scale -> Rotate.
-                        // Easier approach: Transform the new center back to world, diff against old world center.
-                        
-                        const correctedWorldPos = this.tempSphere.center.clone().applyMatrix4(mesh.matrixWorld);
-                        
-                        // The difference is the "Push" vector
-                        const pushVector = correctedWorldPos.sub(worldSphere.center);
-                        
-                        // Apply to the actual object
-                        object.position.add(pushVector);
-                        
-                        // Update our "current world center" reference so subsequent meshes
-                        // check against the new, pushed position
-                        worldSphere.center.add(pushVector);
-
-                        collisionOccurred = true;
-
-                        // Optional: Kill velocity in direction of normal to prevent sticking
-                        // (Simple projection if object has velocity properties)
-                        if (object.velocity) {
-                            // Re-calculate world normal
-                            const worldNormal = this.deltaVec.clone().transformDirection(mesh.matrixWorld).normalize().negate();
-                            const vel = object.velocity; // assuming Vector3
-                            const dot = vel.dot(worldNormal);
-                            if (dot < 0) {
-                                // Remove velocity component into the wall
-                                vel.addScaledVector(worldNormal, -dot);
-                            }
-                        }
-                    }
-                },
-
-                boundsTraverseOrder: box => {
-                    return box.distanceToPoint(this.tempSphere.center) - this.tempSphere.radius;
-                }
-
-            });
+        // Adjust radius for scale
+        const scale = mesh.scale; 
+        const maxScale = Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
+        
+        if (maxScale !== 0) {
+            this.tempSphere.radius = radius / maxScale;
         }
 
-        // If we collided, we might want to update the object's matrix immediately 
-        // so visuals match logic for the rest of the frame
+        let collisionOccurred = false;
+
+        // 3. Perform the BVH Shapecast on the single level collider
+        mesh.geometry.boundsTree.shapecast({
+
+            intersectsBounds: box => {
+                return box.intersectsSphere(this.tempSphere);
+            },
+
+            intersectsTriangle: tri => {
+                // get delta between closest point on triangle and center
+                tri.closestPointToPoint(this.tempSphere.center, this.deltaVec);
+                this.deltaVec.sub(this.tempSphere.center);
+                
+                const distance = this.deltaVec.length();
+                
+                if (distance < this.tempSphere.radius) {
+                    // Collision detected!
+                    
+                    // Calculate how deep we are inside (penetration depth)
+                    const penetration = this.tempSphere.radius - distance;
+                    
+                    // Normalize deltaVec to get the direction OUT of the wall
+                    this.deltaVec.normalize();
+
+                    // Move the LOCAL sphere out
+                    this.tempSphere.center.addScaledVector(this.deltaVec, -penetration);
+
+                    // 4. Transform the correction back to World Space and apply to object
+                    const correctedWorldPos = this.tempSphere.center.clone().applyMatrix4(mesh.matrixWorld);
+                    
+                    // The difference is the "Push" vector
+                    const pushVector = correctedWorldPos.sub(worldSphere.center);
+                    
+                    // Apply to the actual object
+                    object.position.add(pushVector);
+                    
+                    // Update reference so subsequent triangles check against new position
+                    worldSphere.center.add(pushVector);
+
+                    collisionOccurred = true;
+
+                    // Optional: Kill velocity in direction of normal to prevent sticking
+                    if (object.velocity) {
+                        const worldNormal = this.deltaVec.clone().transformDirection(mesh.matrixWorld).normalize().negate();
+                        const vel = object.velocity; 
+                        const dot = vel.dot(worldNormal);
+                        if (dot < 0) {
+                            vel.addScaledVector(worldNormal, -dot);
+                        }
+                    }
+                }
+            },
+
+            boundsTraverseOrder: box => {
+                return box.distanceToPoint(this.tempSphere.center) - this.tempSphere.radius;
+            }
+
+        });
+
         if (collisionOccurred) {
             object.updateMatrixWorld();
         }
+    }
+
+    // --- Legacy / Simple Obstacles (optional for other entities) ---
+
+    buildObstacleList(groups = {}) {
+        this._obstacles.length = 0;
+        const addMesh = (obj) => {
+            if (!obj || !obj.isMesh) return;
+            const geom = obj.geometry;
+            if (!geom) return;
+            if (!geom.boundingSphere) geom.computeBoundingSphere();
+            const bs = geom.boundingSphere.clone();
+            const scale = new THREE.Vector3();
+            obj.getWorldScale(scale);
+            const maxScale = Math.max(scale.x, scale.y, scale.z);
+            const radius = (bs ? bs.radius : 0.5) * maxScale;
+            const center = new THREE.Vector3();
+            obj.getWorldPosition(center);
+            this._obstacles.push({ obj, center, radius });
+        };
+        if (groups.coralsGroup) groups.coralsGroup.traverse(addMesh);
+        if (groups.rocksGroup) groups.rocksGroup.traverse(addMesh);
+        if (groups.submarine) groups.submarine.traverse(addMesh);
     }
 
     updateObstacles() {
@@ -160,32 +169,20 @@ export class MyCollisionManager {
     buildAllBVHHelpers(forceRebuild = false) {
         if (!this.app || !this.app.scene) return;
         const scene = this.app.scene;
-        scene.traverse((obj) => {
-            if (!obj.isMesh) return;
-            const geom = obj.geometry;
-            if (!geom) return;
+        // Also ensure the merged level collider has a helper
+        if (this.levelCollider && !this._bvhHelpers.has(this.levelCollider.uuid)) {
             try {
-                if (forceRebuild || !geom.boundsTree) {
-                    const opts = this.getBVHOptionsForMesh(obj) || this.bvhOptions;
-                    geom.boundsTree = new MeshBVH(geom, opts);
-                }
-            } catch (e) {
-                return;
-            }
-            if (!this._bvhHelpers.has(obj.uuid)) {
-                try {
-                    const helper = new MeshBVHHelper(obj, 7);
-                    helper.visible = this.showBVHHelper;
-                    this._bvhHelpers.set(obj.uuid, { mesh: obj, helper: helper });
-                    scene.add(helper);
-                } catch (e) {}
-            }
-        });
+                const helper = new MeshBVHHelper(this.levelCollider, 7);
+                helper.visible = this.showBVHHelper;
+                this._bvhHelpers.set(this.levelCollider.uuid, { mesh: this.levelCollider, helper: helper });
+                scene.add(helper);
+            } catch (e) {}
+        }
     }
 
     toggleAllBVHHelpers(visible) {
         this.showBVHHelper = visible;
-        if (visible) this.buildAllBVHHelpers();
+        // if (visible) this.buildAllBVHHelpers(); // Rebuild if needed
         for (const entry of this._bvhHelpers.values()) {
             if (entry && entry.helper) entry.helper.visible = visible;
         }
