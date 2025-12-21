@@ -276,10 +276,11 @@ class MyContents  {
         this.sky.position.set(0, 10, 0);
         this.app.scene.add(this.sky);
 
-        // strong directional "sun" light to create daytime feel with shadows
-        this.sunLight = new THREE.DirectionalLight(0x2d4b96, 15); // stronger than default
-        this.sunLight.position.set(10, 20, 10);
-        this.sunLight.target.position.set(0, 0, 0);
+    // strong directional "sun" light to create daytime feel with shadows
+    this.sunLight = new THREE.DirectionalLight(0x2d4b96, 15); // stronger than default
+    // Position the light centered above the aquarium so walls don't cast interior shadows
+    this.sunLight.position.set(0, 20, 0);
+    this.sunLight.target.position.set(0, 0, 0);
         this.sunLight.castShadow = true;
         // configure shadow map for reasonable quality
         this.sunLight.shadow.mapSize.width = 2048;
@@ -292,9 +293,11 @@ class MyContents  {
         this.sunLight.shadow.camera.near = 1;
         this.sunLight.shadow.camera.far = 100;
         this.sunLight.visible = true;
+    // small bias to reduce shadow acne
+    if (this.sunLight.shadow && this.sunLight.shadow.bias === undefined) this.sunLight.shadow.bias = -0.0005;
         // add to scene (target is already set above)
-        this.app.scene.add(this.sunLight);
-        this.app.scene.add(this.sunLight.target);
+    this.app.scene.add(this.sunLight);
+    this.app.scene.add(this.sunLight.target);
 
 
     // Create a Plane Mesh with basic material (floor/background)
@@ -337,32 +340,42 @@ class MyContents  {
 
     const planeSize = 20; // matches PlaneGeometry(20,20)
     const half = planeSize / 2;
-    const wallHeight = 6;
+    // Make walls tall enough to reach the marine snow spawn height.
+    // Marine snow is created with height = 12, so set wallHeight = marineSnowHeight + extendDown
+    const wallHeight = 13;
     const wallThickness = 0.2;
     const glassThickness = 0.05;
     // extend walls slightly below the plane to hide displaced terrain edges
     const extendDown = 1.0;
     const wallPosY = (wallHeight / 2) - extendDown;
 
-        // -X wall (left) -- oriented along Z
-        const leftWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0x7a6b50 });
+    // -X wall (left) -- oriented along Z (white walls as requested)
+    const leftWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0xffffff });
     leftWall.setPosition(-half - wallThickness / 2, wallPosY, 0);
         this.app.scene.add(leftWall);
 
-        // +X wall (right) -- oriented along Z
-        const rightWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0x7a6b50 });
+    // Do not let the walls cast strong shadows into the aquarium interior
+    // (we still want them to receive light so they look lit)
+    if (leftWall.mesh) { leftWall.mesh.castShadow = false; leftWall.mesh.receiveShadow = true; }
+
+    // +X wall (right) -- oriented along Z (white walls as requested)
+    const rightWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0xffffff });
     rightWall.setPosition(half + wallThickness / 2, wallPosY, 0);
         this.app.scene.add(rightWall);
+    if (rightWall.mesh) { rightWall.mesh.castShadow = false; rightWall.mesh.receiveShadow = true; }
 
         // -Z wall (back) - glass (moved to opposite side)
         const backGlass = new MyGlassWall({ width: planeSize, height: wallHeight, thickness: glassThickness, color: 0x88ccee, opacity: 0.25 });
     backGlass.setPosition(0, wallPosY, -half - glassThickness / 2);
         this.app.scene.add(backGlass);
+    // backGlass already has castShadow=false in its class, ensure it receives lighting
+    if (backGlass.mesh) { backGlass.mesh.receiveShadow = true; }
 
-        // +Z wall (front) -- oriented along X (regular wall)
-        const frontWall = new MyWall({ width: planeSize, height: wallHeight, thickness: wallThickness, color: 0x7a6b50 });
+    // +Z wall (front) -- oriented along X (regular wall, white)
+    const frontWall = new MyWall({ width: planeSize, height: wallHeight, thickness: wallThickness, color: 0xffffff });
     frontWall.setPosition(0, wallPosY, half + wallThickness / 2);
         this.app.scene.add(frontWall);
+    if (frontWall.mesh) { frontWall.mesh.castShadow = false; frontWall.mesh.receiveShadow = true; }
 
 
         // spawn many small rocks scattered around the scene

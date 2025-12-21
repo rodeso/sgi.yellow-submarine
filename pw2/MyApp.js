@@ -30,8 +30,8 @@ class MyApp  {
         this.lastCameraName = null
         this.cameras = []
         this.frustumSize = 20
-    // alias to the currently active camera (some modules use app.camera)
-    this.camera = null
+        // alias to the currently active camera (some modules use app.camera)
+        this.camera = null
 
         // other attributes
         this.renderer = null
@@ -354,8 +354,8 @@ class MyApp  {
                 // Orbit controls allow the camera to orbit around a target.
                 this.controls = new OrbitControls( this.activeCamera, this.renderer.domElement );
                 this.controls.enableZoom = true;
-                // Default orbit target should be the scene center to keep Free-Fly centered
-                this.controls.target.set(0, 0, 0);
+                // Default orbit target should be slightly above the scene center so Free-Fly orbits around the aquarium
+                this.controls.target.set(0, 5, 0);
                 this.controls.update();
             }
             else {
@@ -378,10 +378,19 @@ class MyApp  {
                     this.periscopeBokehPass.camera = this.activeCamera;
                 }
             }
-            // If we switched to Free-Fly, ensure the orbit target is the scene center
+            // If we switched to Free-Fly, ensure the orbit target is the aquarium center (slightly above ground)
             if (this.controls && this.activeCameraName === 'Free-Fly') {
-                this.controls.target.set(0, 0, 0);
+                // prefer a slightly lower target to avoid the camera looking straight up
+                const targetY = 5;
+                const target = new THREE.Vector3(0, targetY, 0);
+                this.controls.target.copy(target);
+                // Ensure the camera is above the target so it looks downwards rather than up
+                if (this.activeCamera.position.y <= targetY + 0.5) {
+                    this.activeCamera.position.y = targetY + 2.0;
+                }
                 this.controls.update();
+                // Make sure camera orientation matches the controls target
+                try { this.activeCamera.lookAt(target); } catch (e) {}
             }
         }
     }
