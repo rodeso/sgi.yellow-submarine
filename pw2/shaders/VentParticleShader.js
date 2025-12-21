@@ -32,9 +32,9 @@ const VentParticleShader = {
 			f = f*f*(3.0-2.0*f);
 			float n = dot(i, vec3(1.0, 57.0, 113.0));
 			return mix(mix(mix(hash(n+0.0), hash(n+1.0), f.x),
-						   mix(hash(n+57.0), hash(n+58.0), f.x), f.y),
-					   mix(mix(hash(n+113.0), hash(n+114.0), f.x),
-						   mix(hash(n+170.0), hash(n+171.0), f.x), f.y), f.z);
+						mix(hash(n+57.0), hash(n+58.0), f.x), f.y),
+					    mix(mix(hash(n+113.0), hash(n+114.0), f.x),
+						mix(hash(n+170.0), hash(n+171.0), f.x), f.y), f.z);
 		}
 
 		void main() {

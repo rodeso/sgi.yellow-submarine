@@ -717,6 +717,42 @@ class MyContents  {
         if (this.submarine) {
             this.submarine.handleKeyboard(this.keysPressed);
             this.submarine.update(delta);
+            
+            // Check if submarine is above the hydrothermal vent
+            if (this.hydroVent) {
+                const ventWorldPos = new THREE.Vector3();
+                this.hydroVent.getWorldPosition(ventWorldPos);
+                const subPos = this.submarine.position;
+                
+                // Check horizontal distance (XZ plane)
+                const dx = subPos.x - ventWorldPos.x;
+                const dz = subPos.z - ventWorldPos.z;
+                const horizontalDist = Math.sqrt(dx * dx + dz * dz);
+                
+                // Get vent radius and height
+                const ventRadius = this.hydroVent.radius || 0.35;
+                const towerHeight = this.hydroVent.height || 3.0;
+                
+                // Particles start at tower top and rise by uHeight (same as tower height)
+                // So total particle column height is: tower top + particle rise height
+                const particleRiseHeight = towerHeight; // particles rise same distance as tower height
+                const particleTop = ventWorldPos.y + towerHeight + particleRiseHeight;
+                
+                // Check if submarine is within vent radius horizontally
+                if (horizontalDist < ventRadius * 3) {
+                    // Check if submarine is within the particle column height
+                    const subBottom = subPos.y - 0.5; // approximate submarine bottom
+                    
+                    // Only push if submarine is above tower but below particle top
+                    if (subBottom > ventWorldPos.y + towerHeight && subBottom < particleTop) {
+                        // Apply upward force (same as pressing P key)
+                        this.submarine.verticalSpeed += this.submarine.acceleration;
+                        if (this.submarine.verticalSpeed > this.submarine.maxVerticalSpeed) {
+                            this.submarine.verticalSpeed = this.submarine.maxVerticalSpeed;
+                        }
+                    }
+                }
+            }
         }
         if (this.sky && this.app && this.app.camera) {
             try { this.sky.update(this.app.camera); } catch (e) {}
