@@ -389,6 +389,8 @@ class MyGuiInterface  {
             } catch (e) { /* ignore */ }
         });
 
+        
+
         // Enable/disable collisions (moved from BVH Acceleration)
         bvhFolder.add(bvhGui, 'enableCollisions').name('Enable Collisions').onChange((v) => {
             try {

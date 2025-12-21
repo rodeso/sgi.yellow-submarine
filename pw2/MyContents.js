@@ -719,7 +719,10 @@ class MyContents  {
         if (this.submarine && this.enableCollisions) {
             try {
                 const sub = this.submarine;
-                this.collisionManager.resolveCollisions(sub, 1.5);
+                // Use collision manager helper to compute capsule params (keeps logic centralized)
+                const caps = (this.collisionManager && typeof this.collisionManager.computeCapsuleForObject === 'function') ?
+                    this.collisionManager.computeCapsuleForObject(sub) : { radius: 0.5, length: 2.0 + 2 * 0.5 };
+                this.collisionManager.resolveCollisions(sub, caps.radius, caps.length);
 
             } catch (e) { console.warn("Collision error:", e); }
         }
