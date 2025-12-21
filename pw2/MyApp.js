@@ -8,8 +8,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { PeriscopePass } from '../lib/jsm/postprocessing/PeriscopePass.js';
-import { TextOverlayPass } from '../lib/jsm/postprocessing/TextOverlayPass.js';
+import { PeriscopePass } from './postprocessing/PeriscopePass.js';
+import { TextOverlayPass } from './postprocessing/TextOverlayPass.js';
 import { PeriscopeTextures } from './PeriscopeTextures.js';
 import { TextRenderer } from './TextRenderer.js';
 

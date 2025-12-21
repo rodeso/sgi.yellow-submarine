@@ -4,7 +4,7 @@ import {
 	Vector2,
 	Vector3
 } from 'three';
-import { Pass, FullScreenQuad } from './Pass.js';
+import { Pass, FullScreenQuad } from '../../lib/jsm/postprocessing/Pass.js';
 import { PeriscopeShader } from '../shaders/PeriscopeShader.js';
 
 /**
