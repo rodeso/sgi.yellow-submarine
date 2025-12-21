@@ -301,8 +301,10 @@ class MyApp  {
         const aspect = window.innerWidth / window.innerHeight;
 
         // Create a basic perspective camera
-        const freefly = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
-        freefly.position.set(10,10,3)
+    // Position Free-Fly camera centered over the scene by default
+    const freefly = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
+    // Move X to 0 so camera is centered; start a bit closer to the scene center
+    freefly.position.set(0, 6, 8)
         this.cameras['Free-Fly'] = freefly
 
         const underwater = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
@@ -352,6 +354,8 @@ class MyApp  {
                 // Orbit controls allow the camera to orbit around a target.
                 this.controls = new OrbitControls( this.activeCamera, this.renderer.domElement );
                 this.controls.enableZoom = true;
+                // Default orbit target should be the scene center to keep Free-Fly centered
+                this.controls.target.set(0, 0, 0);
                 this.controls.update();
             }
             else {
@@ -373,6 +377,11 @@ class MyApp  {
                 if (this.periscopeBokehPass) {
                     this.periscopeBokehPass.camera = this.activeCamera;
                 }
+            }
+            // If we switched to Free-Fly, ensure the orbit target is the scene center
+            if (this.controls && this.activeCameraName === 'Free-Fly') {
+                this.controls.target.set(0, 0, 0);
+                this.controls.update();
             }
         }
     }
