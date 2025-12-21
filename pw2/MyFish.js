@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshBVH } from '../lib/three-mesh-bvh/index.module.js';
+import { FishShader } from './shaders/FishShader.js';
 
 /**
  * MyFish: customizable fish with 4-sided pyramid head, long 4-sided pyramid tail, and animated fins.
@@ -49,23 +50,23 @@ class MyFish extends THREE.Object3D {
 
     this.height = options.height ?? 0.2;
     this.phase = options.phase ?? Math.random() * Math.PI * 2;
-  this._age = 0;
+    this._age = 0;
 
-  // Basic kinematic state for steering-based motion
-  this.velocity = new THREE.Vector3();
-  // Tunable movement parameters (can be tweaked from outside if needed)
-  this.maxSpeed = options.maxSpeed ?? 1.5;      // units per second
-  this.maxForce = options.maxForce ?? 3.0;      // max steering force / acceleration
-  this.pathFollowStrength = options.pathFollowStrength ?? 1.0; // weight of path steering
+    // Basic kinematic state for steering-based motion
+    this.velocity = new THREE.Vector3();
+    // Tunable movement parameters (can be tweaked from outside if needed)
+    this.maxSpeed = options.maxSpeed ?? 1.5;      // units per second
+    this.maxForce = options.maxForce ?? 3.0;      // max steering force / acceleration
+    this.pathFollowStrength = options.pathFollowStrength ?? 1.0; // weight of path steering
 
-  // Path / keyframe animation
-  // path: array of { pos: THREE.Vector3, t: timeInSeconds }
-  this.path = null;
-  this._pathTime = 0;
-  this._pathDuration = 0;
-  this.loopPath = true;
-  // if true, fish will orient to follow path direction
-  this.followPathOrientation = true;
+    // Path / keyframe animation
+    // path: array of { pos: THREE.Vector3, t: timeInSeconds }
+    this.path = null;
+    this._pathTime = 0;
+    this._pathDuration = 0;
+    this.loopPath = true;
+    // if true, fish will orient to follow path direction
+    this.followPathOrientation = true;
 
 
     // --- Fish Body Geometry: short pyramid head, long pyramid body, single triangle tail fin ---
@@ -79,8 +80,8 @@ class MyFish extends THREE.Object3D {
     // 6: tail fin top
     // 7: tail fin bottom
 
-  this.bodyHeight = options.bodyHeight ?? 0.5;
-  this.bodyWidth = options.bodyWidth ?? 0.08; 
+    this.bodyHeight = options.bodyHeight ?? 0.5;
+    this.bodyWidth = options.bodyWidth ?? 0.08; 
 
     // use provided shared scales texture when available, otherwise create/load a shared one
     let scalesTex = options.scalesTexture || MyFish._sharedScales || null;
@@ -99,33 +100,41 @@ class MyFish extends THREE.Object3D {
       }
     }
 
-    // Initialize shared materials if needed
-    if (!MyFish._sharedSkinnedMat) {
-        MyFish._sharedSkinnedMat = new THREE.MeshStandardMaterial({
-            color: 0xffffff, // White base color for vertex colors
-            metalness: 0.1,
-            roughness: 0.6,
-            flatShading: true,
-            side: THREE.DoubleSide,
-            map: scalesTex,
-            vertexColors: true,
-            skinning: true
-        });
-    }
-    if (!MyFish._sharedStaticMat) {
-        MyFish._sharedStaticMat = new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            metalness: 0.1,
-            roughness: 0.6,
-            flatShading: true,
-            side: THREE.DoubleSide,
-            map: scalesTex,
-            vertexColors: true
-        });
-    }
-
-    const skinnedMat = MyFish._sharedSkinnedMat;
-    const material = MyFish._sharedStaticMat;
+    // Create unique materials for this fish instance (each fish gets unique seed)
+    const shader = FishShader;
+    const fishSeed = Math.random() * 100.0; // Unique seed per fish
+    
+    const skinnedMat = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            map: { value: scalesTex },
+            noiseScale: { value: 3.0 },
+            noiseStrength: { value: 0.7 },
+            noiseSeed: { value: fishSeed }
+        },
+        vertexShader: shader.vertexShader,
+        fragmentShader: shader.fragmentShader,
+        side: THREE.DoubleSide,
+        transparent: false
+    });
+    
+    const material = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            map: { value: scalesTex },
+            noiseScale: { value: 3.0 },
+            noiseStrength: { value: 0.3 },
+            noiseSeed: { value: fishSeed }
+        },
+        vertexShader: shader.vertexShader,
+        fragmentShader: shader.fragmentShader,
+        side: THREE.DoubleSide,
+        transparent: false
+    });
+    
+    // Store materials on this instance for updates
+    this._skinnedMat = skinnedMat;
+    this._staticMat = material;
 
   // Create mesh instances for LOD levels (share material)
   // For the full mesh we create a skinned mesh so the tail can animate via bones.
@@ -456,6 +465,14 @@ class MyFish extends THREE.Object3D {
   }
 
   update(delta) {
+    // Update shader time uniform for this fish's materials
+    if (this._skinnedMat && this._skinnedMat.uniforms) {
+      this._skinnedMat.uniforms.uTime.value += delta;
+    }
+    if (this._staticMat && this._staticMat.uniforms) {
+      this._staticMat.uniforms.uTime.value += delta;
+    }
+    
     // Animation and LOD update (only if not paused)
     if (!this.app || !this.app.timePaused) {
       this._age += delta;
