@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MeshBVH, acceleratedRaycast, MeshBVHHelper, SAH } from '../lib/three-mesh-bvh/index.module.js';
+import { MeshBVH, acceleratedRaycast, MeshBVHHelper, SAH, StaticGeometryGenerator } from '../lib/three-mesh-bvh/index.module.js';
 import { MyRock } from './MyRock.js';
 // import { MyBubble } from './MyBubble.js'; // bubbles disabled
 import { MyCoral } from './MyCoral.js';
@@ -408,21 +408,91 @@ class MyContents  {
         if (this.flock) this.flock.addAvoidTarget(this.submarine, 4.0, 4.0);
 
 
-        // Build BVH for static geometries 
+        // Build a single merged BVH collider for static geometry using StaticGeometryGenerator
         try {
-            const build = (obj) => {
-                if (obj.isMesh && obj.geometry && !obj.geometry.boundsTree) {
-                    try {
-                        const opts = this._getBVHOptionsForMesh(obj) || this.bvhOptions;
-                        obj.geometry.boundsTree = new MeshBVH(obj.geometry, opts);
-                    } catch (e) { /* ignore */ }
+            // Collect static scene roots (don't clone meshes) and let the
+            // StaticGeometryGenerator apply each mesh.matrixWorld so positions
+            // are generated in world-space. This avoids transform baking errors.
+            const staticRoots = [];
+            if (this.coralsGroup) staticRoots.push(this.coralsGroup);
+            if (this.rocksGroup) staticRoots.push(this.rocksGroup);
+            if (this.ventsGroup) staticRoots.push(this.ventsGroup);
+            if (this.planeMesh) staticRoots.push(this.planeMesh);
+            if (this.tv) staticRoots.push(this.tv);
+            if (this.tv2) staticRoots.push(this.tv2);
+            // include the room walls if present (local variables declared earlier)
+            try { if (typeof leftWall !== 'undefined' && leftWall) staticRoots.push(leftWall); } catch (e) {}
+            try { if (typeof rightWall !== 'undefined' && rightWall) staticRoots.push(rightWall); } catch (e) {}
+            try { if (typeof backGlass !== 'undefined' && backGlass) staticRoots.push(backGlass); } catch (e) {}
+            try { if (typeof frontWall !== 'undefined' && frontWall) staticRoots.push(frontWall); } catch (e) {}
+
+            // Ensure world matrices for roots are up-to-date
+            staticRoots.forEach(r => { try { r.updateMatrixWorld(true); } catch (e) {} });
+
+            try {
+                // Diagnostic: list a few roots and their world positions
+                const rootsSample = staticRoots.map((r, i) => { const p = new THREE.Vector3(); try { r.getWorldPosition(p); } catch (e) {} return { i, type: r.type, worldPos: p.toArray() }; });
+                console.log('StaticRoots count:', staticRoots.length, 'sample:', rootsSample.slice(0,8));
+            } catch (e) { /* ignore */ }
+
+            const staticGenerator = new StaticGeometryGenerator(staticRoots);
+            staticGenerator.attributes = ['position'];
+            const mergedGeometry = staticGenerator.generate();
+
+            try {
+                // Diagnostic: merged geometry stats
+                const posAttr = mergedGeometry.getAttribute && mergedGeometry.getAttribute('position');
+                const triCount = mergedGeometry.index ? mergedGeometry.index.count / 3 : (posAttr ? posAttr.count / 3 : 0);
+                console.log('Merged geometry vertices:', posAttr ? posAttr.count : 0, 'triangles:', triCount);
+            } catch (e) { /* ignore */ }
+
+            // Diagnostic logging: print bounding box and a few vertex positions
+            try {
+                mergedGeometry.computeBoundingBox && mergedGeometry.computeBoundingBox();
+                mergedGeometry.computeBoundingSphere && mergedGeometry.computeBoundingSphere();
+                const bb = mergedGeometry.boundingBox;
+                const bs = mergedGeometry.boundingSphere;
+                console.log('Merged collider boundingBox:', bb ? bb.min.toArray().concat(bb.max.toArray()) : null);
+                console.log('Merged collider boundingSphere:', bs ? {center: bs.center.toArray(), radius: bs.radius} : null);
+                const posAttr = mergedGeometry.getAttribute && mergedGeometry.getAttribute('position');
+                if (posAttr && posAttr.count) {
+                    const samples = Math.min(5, posAttr.count);
+                    const samplePositions = [];
+                    for (let i = 0; i < samples; ++i) {
+                        samplePositions.push([posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i)]);
+                    }
+                    console.log('Merged collider sample positions:', samplePositions);
                 }
-            };
-            if (this.submarine) this.submarine.traverse(build);
-            this.coralsGroup.traverse(build);
-            this.rocksGroup.traverse(build);
-            if (this.tv) this.tv.traverse(build);
-            if (this.tv2) this.tv2.traverse(build);
+            } catch (e) { console.warn('Failed to log merged geometry diagnostics', e); }
+
+            // Build BVH on merged geometry
+            try {
+                mergedGeometry.boundsTree = new MeshBVH(mergedGeometry, this.bvhOptions);
+            } catch (e) {
+                console.warn('Failed to build merged BVH collider:', e);
+            }
+
+            // Create a non-rendering collider mesh used for collision queries and debugging
+            const collider = new THREE.Mesh(mergedGeometry, new THREE.MeshBasicMaterial({ wireframe: true, opacity: 0.05, transparent: true }));
+            collider.name = 'MergedLevelCollider';
+            collider.visible = false; // default hidden; toggled by BVH helper controls
+            this.app.scene.add(collider);
+
+            // Register collider with collision manager so collision queries can use it
+            try {
+                if (this.collisionManager) {
+                    this.collisionManager.levelCollider = collider;
+                    // also add to bvh helper map so helpers/visibility toggles work
+                    try {
+                        const helper = new MeshBVHHelper(collider, 7);
+                        helper.visible = this.showBVHHelper;
+                        this.collisionManager._bvhHelpers.set(collider.uuid, { mesh: collider, helper });
+                        if (helper.visible) this.app.scene.add(helper);
+                    } catch (e) {
+                        // ignore helper creation errors
+                    }
+                }
+            } catch (e) { /* ignore */ }
         } catch (e) { /* ignore */ }
 
         // Texture Filtering
@@ -736,9 +806,15 @@ class MyContents  {
                     });
                 }
 
+                // If we have a merged level collider, use it as the single candidate
+                // so shapecast queries run against the merged BVH (includes walls).
+                // Otherwise fall back to the collected individual candidate meshes.
+                const colliderCandidate = (this.collisionManager && this.collisionManager.levelCollider) ? this.collisionManager.levelCollider : null;
+                const meshesToUse = colliderCandidate ? [ colliderCandidate ] : candidateMeshes;
+
                 // Call the collision manager to resolve overlaps
                 // Assume submarine radius approx 1
-                this.collisionManager.resolveCollisions(sub, 1.4, candidateMeshes);
+                this.collisionManager.resolveCollisions(sub, 1.4, meshesToUse);
 
             } catch (e) { console.warn("Collision error:", e); }
         }
