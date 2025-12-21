@@ -14,7 +14,6 @@ import MyGlassWall from './MyGlassWall.js';
 import { MySandPuff } from './MySandPuff.js';
 import { MyMarineSnow } from './MyMarineSnow.js';
 import { MySandGenerator } from './MySandGenerator.js'; 
-import { MyCollisionManager } from './MyCollisionManager.js';
 
 /**
  *  This class contains the contents of our application
