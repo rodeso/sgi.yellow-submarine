@@ -302,7 +302,13 @@ class MyFlock {
     this.bvhGeometry.boundsTree.shapecast({
       intersectsBounds: box => box.intersectsSphere(sphere),
       intersectsTriangle: (tri, triangleIndex) => {
-        result.push(triangleIndex);
+        // triangleIndex corresponds to the triangle index in the BVH geometry.
+        // We created one triangle per boid (triangles are sequential), so the
+        // triangleIndex maps directly to a boid index. Guard and dedupe.
+        const boidIdx = Math.floor(triangleIndex);
+        if (boidIdx >= 0 && boidIdx < this.boids.length && result.indexOf(boidIdx) === -1) {
+          result.push(boidIdx);
+        }
         if (result.length >= limit) {
           return true;
         }
@@ -417,8 +423,26 @@ class MyFlock {
           L.maxForce = L._originalMaxForce * this.leaderFleeSpeedFactor;
         }
         if (typeof L.update === 'function') L.update(delta);
-        // clamp leader vertical position so it doesn't go under the plane
-        if (L.position) L.position.y = Math.max(L.position.y, this.leaderMinY);
+        // clamp leader position so it stays strictly inside scene bounds
+        if (L.position) {
+          const minY = this.leaderMinY;
+          const maxY = this.leaderMaxY;
+          const limit = Math.max(1.0, this.sceneBounds - 1.0);
+          // clamp X/Z to scene bounds and Y to allowed vertical range
+          L.position.x = THREE.MathUtils.clamp(L.position.x, -limit, limit);
+          L.position.z = THREE.MathUtils.clamp(L.position.z, -limit, limit);
+          L.position.y = THREE.MathUtils.clamp(L.position.y, minY, maxY);
+          // if leader has velocity, nudge it inward if it was clamped
+          if (L.velocity) {
+            if (L.position.x === -limit && L.velocity.x < 0) L.velocity.x = Math.abs(L.velocity.x) * 0.2;
+            if (L.position.x === limit && L.velocity.x > 0) L.velocity.x = -Math.abs(L.velocity.x) * 0.2;
+            if (L.position.z === -limit && L.velocity.z < 0) L.velocity.z = Math.abs(L.velocity.z) * 0.2;
+            if (L.position.z === limit && L.velocity.z > 0) L.velocity.z = -Math.abs(L.velocity.z) * 0.2;
+            // keep vertical velocity within bounds
+            if (L.position.y === minY && L.velocity.y < 0) L.velocity.y = Math.abs(L.velocity.y) * 0.2;
+            if (L.position.y === maxY && L.velocity.y > 0) L.velocity.y = -Math.abs(L.velocity.y) * 0.2;
+          }
+        }
         // restore original leader movement parameters after update so normal path-following resumes
         if (isAvoiding) {
           L.maxSpeed = L._originalMaxSpeed;
@@ -688,8 +712,8 @@ class MyFlock {
         vel_i.copy(rnd.multiplyScalar(0.15 * this.maxSpeed));
       }
 
-      // containment: pre-emptive steering near edges
-      const bounds = 12;
+  // containment: pre-emptive steering near edges (use configured sceneBounds)
+  const bounds = (typeof this.sceneBounds === 'number' && !isNaN(this.sceneBounds)) ? this.sceneBounds : 12;
       const margin = 2.0;
       let nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
       const minY = 0.05;
@@ -715,8 +739,13 @@ class MyFlock {
         nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
       }
 
-      nextPos.x = Math.max(-bounds, Math.min(bounds, nextPos.x));
-      nextPos.z = Math.max(-bounds, Math.min(bounds, nextPos.z));
+  // Strictly clamp horizontal bounds so boids never leave scene
+  const clampedX = Math.max(-bounds, Math.min(bounds, nextPos.x));
+  const clampedZ = Math.max(-bounds, Math.min(bounds, nextPos.z));
+  const wasClampedX = (clampedX !== nextPos.x);
+  const wasClampedZ = (clampedZ !== nextPos.z);
+  nextPos.x = clampedX;
+  nextPos.z = clampedZ;
 
       // if boid is clamped to floor/ceiling, damp/reflect the vertical velocity so it doesn't
       // continuously try to push through the boundary
@@ -726,6 +755,14 @@ class MyFlock {
       } else if (nextPos.y >= maxY - 1e-4) {
         nextPos.y = maxY;
         vel_i.y = -Math.abs(vel_i.y) * 0.15; // bounce back downward slightly
+      }
+
+      // If we clamped horizontally, nudge horizontal velocity to keep boid inside
+      if (wasClampedX) {
+        if (nextPos.x >= bounds) vel_i.x = -Math.abs(vel_i.x) * 0.25; else if (nextPos.x <= -bounds) vel_i.x = Math.abs(vel_i.x) * 0.25;
+      }
+      if (wasClampedZ) {
+        if (nextPos.z >= bounds) vel_i.z = -Math.abs(vel_i.z) * 0.25; else if (nextPos.z <= -bounds) vel_i.z = Math.abs(vel_i.z) * 0.25;
       }
 
       bi.fish.position.copy(nextPos);

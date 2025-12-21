@@ -302,8 +302,6 @@ class MyContents  {
 
     // Create a Plane Mesh with basic material (floor/background)
     // add sufficient segments so displacement/normal details can bend the mesh locally
-    // reduce plane tessellation to lower triangle count while keeping reasonable displacement detail
-    // lowered from 160x160 -> 40x40 to improve performance
     let plane = new THREE.PlaneGeometry( 20, 20, 20, 20 );
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
         this.planeMesh.rotation.x = -Math.PI / 2;
@@ -394,7 +392,8 @@ class MyContents  {
 
 
         // Create a flock using MyFlock which will manage fish movement and animation.
-    this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 15.0, scalesTexture: this.scalesTexture });
+    // Plane is 20x20 (half-size 10) — ensure flock spawns and is contained within the aquarium
+    this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 1.2, 0), spawnRadius: 8.0, sceneBounds: 9.6, scalesTexture: this.scalesTexture });
         this.fishGroup.add(this.flock.group);
 
         // Add a hydrothermal vent (GPU particles)
