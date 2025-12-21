@@ -13,6 +13,8 @@ import MyWall from './MyWall.js';
 import MyGlassWall from './MyGlassWall.js';
 import { MySandPuff } from './MySandPuff.js';
 import { MyMarineSnow } from './MyMarineSnow.js';
+import { MySandGenerator } from './MySandGenerator.js'; 
+import { MyCollisionManager } from './MyCollisionManager.js';
 
 /**
  *  This class contains the contents of our application
@@ -182,9 +184,9 @@ class MyContents  {
         // seafloor textures (sand) - procedurally generated
         // Reduce sand texture resolution to improve GPU memory and performance
         // 1024 provides a good balance between quality and cost on most hardware
-        this.sandTexture = this._generateSandTexture(512, 512);
-        this.sandNormal = this._generateSandNormal(512, 512);
-        this.sandDisplacement = this._generateSandDisplacement(512, 512);
+        this.sandTexture = MySandGenerator.generateSandTexture(512, 512);
+        this.sandNormal = MySandGenerator.generateSandNormal(512, 512);
+        this.sandDisplacement = MySandGenerator.generateSandDisplacement(512, 512);
         this.sandTexture.wrapS = THREE.RepeatWrapping;
         this.sandTexture.wrapT = THREE.RepeatWrapping;
         this.sandTexture.repeat.set(48, 48);
@@ -1580,159 +1582,6 @@ class MyContents  {
         return new THREE.Vector3((Math.random() * 2 - 1) * range * 0.5, 0, (Math.random() * 2 - 1) * range * 0.5);
     }
 
-    // Procedurally generate a sand color/albedo texture with height-based gradient blending
-    _generateSandTexture(width, height) {
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-
-        // base sandy color
-        ctx.fillStyle = '#c9a876';
-        ctx.fillRect(0, 0, width, height);
-
-        // add multi-scale Perlin-like noise for smooth, natural appearance
-        const imageData = ctx.getImageData(0, 0, width, height);
-        const data = imageData.data;
-        for (let i = 0; i < width * height; i++) {
-            const x = i % width;
-            const y = Math.floor(i / width);
-            
-            // Multi-scale noise for smooth variation with fine detail
-            const noise1 = this._perlinLike(x * 0.01, y * 0.01, 0);      // Large scale
-            const noise2 = this._perlinLike(x * 0.03, y * 0.03, 1);      // Medium scale
-            const noise3 = this._perlinLike(x * 0.08, y * 0.08, 2);      // Fine detail
-            
-            const smoothNoise = noise1 * 0.6 + noise2 * 0.3 + noise3 * 0.1;
-            
-            // Height-based gradient: darken in low areas, lighten on ridges
-            // Use noise3 (fine detail) as height indicator for local ridges
-            const heightGradient = noise3 * 0.5;  // ridges lighter, valleys darker
-            const variation = (smoothNoise + heightGradient) * 30;
-
-            const baseColor = 200;
-            const color = Math.floor(baseColor + variation);
-            const idx = i * 4;
-            data[idx] = Math.max(140, Math.min(255, color));
-            data[idx + 1] = Math.max(140, Math.min(255, Math.floor(color * 0.97)));
-            data[idx + 2] = Math.max(140, Math.min(255, Math.floor(color * 0.92)));
-            data[idx + 3] = 255;
-        }
-        ctx.putImageData(imageData, 0, 0);
-
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.magFilter = THREE.LinearFilter;
-        tex.minFilter = THREE.LinearMipMapLinearFilter;
-        tex.generateMipmaps = true;
-        return tex;
-    }
-
-    // Procedurally generate a sand normal map
-    _generateSandNormal(width, height) {
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-
-        ctx.fillStyle = '#8080ff'; // neutral blue normal (0.5, 0.5, 1.0)
-        ctx.fillRect(0, 0, width, height);
-
-        const imageData = ctx.getImageData(0, 0, width, height);
-        const data = imageData.data;
-        for (let i = 0; i < width * height; i++) {
-            const x = i % width;
-            const y = Math.floor(i / width);
-            // use two frequencies for sand ripples
-            const n1 = this._perlinLike(x * 0.02, y * 0.02, 0);
-            const n2 = this._perlinLike(x * 0.08, y * 0.08, 1);
-            const nz = Math.max(0.3, 1 - Math.abs(n1 * 0.5 + n2 * 0.3) * 0.3);
-            const nx = Math.sin(n1 * Math.PI * 2) * 0.3;
-            const ny = Math.cos(n2 * Math.PI * 2) * 0.3;
-            // encode normal: (nx, ny, nz) -> (R, G, B)
-            const r = Math.floor((nx + 1) * 127.5);
-            const g = Math.floor((ny + 1) * 127.5);
-            const b = Math.floor(nz * 255);
-            const idx = i * 4;
-            data[idx] = r;
-            data[idx + 1] = g;
-            data[idx + 2] = b;
-            data[idx + 3] = 255;
-        }
-        ctx.putImageData(imageData, 0, 0);
-
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.magFilter = THREE.LinearFilter;
-        tex.minFilter = THREE.LinearMipMapLinearFilter;
-        tex.generateMipmaps = true;
-        return tex;
-    }
-
-    // Simple hash-based Perlin-like noise
-    _perlinLike(x, y, seed) {
-        const xi = Math.floor(x) + seed * 73;
-        const yi = Math.floor(y) + seed * 97;
-        const xf = x - Math.floor(x);
-        const yf = y - Math.floor(y);
-
-        const n00 = Math.sin(xi * 12.9898 + yi * 78.233 + seed) * 43758.5453;
-        const n10 = Math.sin((xi + 1) * 12.9898 + yi * 78.233 + seed) * 43758.5453;
-        const n01 = Math.sin(xi * 12.9898 + (yi + 1) * 78.233 + seed) * 43758.5453;
-        const n11 = Math.sin((xi + 1) * 12.9898 + (yi + 1) * 78.233 + seed) * 43758.5453;
-
-        const u = xf * xf * (3 - 2 * xf);
-        const v = yf * yf * (3 - 2 * yf);
-
-        const nx0 = (n00 % 1) + 0.5;
-        const nx1 = (n10 % 1) + 0.5;
-        const n0 = nx0 + u * ((n00 % 1) + 0.5 - nx0);
-        const n1 = nx1 + u * ((n10 % 1) + 0.5 - nx1);
-        return (n0 + v * (n1 - n0)) - 0.5;
-    }
-
-    // Generate a subtle displacement map for sand ripples and parallax effect
-    _generateSandDisplacement(width, height) {
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-
-        // Fill with neutral grey (0.5 = no displacement)
-        ctx.fillStyle = '#808080';
-        ctx.fillRect(0, 0, width, height);
-
-        const imageData = ctx.getImageData(0, 0, width, height);
-        const data = imageData.data;
-
-        for (let i = 0; i < width * height; i++) {
-            const x = i % width;
-            const y = Math.floor(i / width);
-
-            // Multi-frequency ripple patterns for subtle displacement
-            // Uses two noise scales to create organic ripple effect
-            const n1 = this._perlinLike(x * 0.02, y * 0.02, 10);  // Large ripples
-            const n2 = this._perlinLike(x * 0.06, y * 0.06, 11);  // Medium ripples
-            
-            // Combine for gentle undulating surface
-            const displacement = (n1 * 0.7 + n2 * 0.3) * 0.5;
-            
-            // Center around 0.5 (neutral), range ~0.3 to 0.7 for subtle effect
-            const value = Math.floor((0.5 + displacement * 0.4) * 255);
-
-            const idx = i * 4;
-            data[idx] = value;      // R
-            data[idx + 1] = value;  // G
-            data[idx + 2] = value;  // B
-            data[idx + 3] = 255;    // A
-        }
-
-        ctx.putImageData(imageData, 0, 0);
-
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.magFilter = THREE.LinearFilter;
-        tex.minFilter = THREE.LinearMipMapLinearFilter;
-        tex.generateMipmaps = true;
-        return tex;
-    }
 }
 
 export { MyContents };
