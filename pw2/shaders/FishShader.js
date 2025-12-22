@@ -5,7 +5,6 @@ const FishShader = {
   name: 'FishShader',
 
   uniforms: {
-    'uTime': { value: 0 },
     'uScale': { value: 3.0 },
     'uSeed': { value: 0.0 },
     'uColors': { value: [] }
@@ -14,24 +13,13 @@ const FishShader = {
   vertexShader: /* glsl */`
     varying vec2 vUv;
     
-    // 1. Include skinning parameters (attributes and uniforms for bones)
-    #ifdef USE_SKINNING
-      #include <skinning_pars_vertex>
-    #endif
-
     void main() {
       vUv = uv;
 
       // 2. Standard transformation setup
       vec3 transformed = vec3(position);
 
-      // 3. Apply skinning deformation if this is the skinned mesh
-      #ifdef USE_SKINNING
-        // bone matrices must be computed inside main() — include skinbase here
-        #include <skinbase_vertex>
-        #include <skinning_vertex>
-      #endif
-      
+      // (Low-poly shader: no skinning applied here)
       // 4. Final Position
       gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
     }
@@ -40,7 +28,6 @@ const FishShader = {
   fragmentShader: /* glsl */`
     precision mediump float;
 
-    uniform float uTime;
     uniform float uScale;
     uniform float uSeed;
     uniform vec3 uColors[5]; 
@@ -98,8 +85,8 @@ const FishShader = {
 
     void main() {
       // Layered Noise
-      float n1 = snoise(vec3(vUv * uScale, uSeed + uTime * 0.1));
-      float n2 = snoise(vec3(vUv * uScale * 2.0, uSeed + 100.0 - uTime * 0.05));
+      float n1 = snoise(vec3(vUv * uScale, uSeed));
+      float n2 = snoise(vec3(vUv * uScale * 2.0, uSeed + 100.0));
       float noise = (n1 * 0.6 + n2 * 0.4) * 0.5 + 0.5;
       noise = clamp(noise, 0.0, 1.0);
 

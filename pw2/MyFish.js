@@ -481,13 +481,8 @@ class MyFish extends THREE.Object3D {
   }
 
   update(delta) {
-    // Update shader time uniform for this fish's materials
-    if (this._skinnedMat && this._skinnedMat.uniforms) {
-      this._skinnedMat.uniforms.uTime.value += delta;
-    }
-    if (this._staticMat && this._staticMat.uniforms) {
-      this._staticMat.uniforms.uTime.value += delta;
-    }
+    // Shaders are static for fish appearance now — do not advance `uTime`.
+    // (Per-frame animation removed so material looks constant.)
     
     // Animation and LOD update (only if not paused)
     if (!this.app || !this.app.timePaused) {

@@ -1,7 +1,6 @@
 const FishTextureShader = {
   name: 'FishTextureShader',
   uniforms: {
-    'uTime': { value: 0 },
     'uScale': { value: 3.0 },
     'uSeed': { value: 0.0 },
     'uColors': { value: [] },
@@ -25,7 +24,6 @@ const FishTextureShader = {
   `,
   fragmentShader: /* glsl */`
     precision mediump float;
-    uniform float uTime;
     uniform float uScale;
     uniform float uSeed;
     uniform vec3 uColors[5]; 
@@ -84,8 +82,8 @@ const FishTextureShader = {
     void main() {
       vec4 texColor = texture2D(uMap, vUv);
 
-      float n1 = snoise(vec3(vUv * uScale, uSeed + uTime * 0.1));
-      float n2 = snoise(vec3(vUv * uScale * 2.0, uSeed + 100.0 - uTime * 0.05));
+      float n1 = snoise(vec3(vUv * uScale, uSeed));
+      float n2 = snoise(vec3(vUv * uScale * 2.0, uSeed + 100.0));
       float noise = (n1 * 0.6 + n2 * 0.4) * 0.5 + 0.5;
       noise = clamp(noise, 0.0, 1.0);
 
