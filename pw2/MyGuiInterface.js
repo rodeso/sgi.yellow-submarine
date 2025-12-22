@@ -444,23 +444,15 @@ class MyGuiInterface  {
                     console.warn('Error removing old flock group', e);
                 }
                 // create new flock with current params
-                const groupCount = Math.max(1, Math.floor(flockGui.groups));
-                const groupSize = Math.max(1, Math.floor(flockGui.fishPerGroup));
+                // Use the same options as initial page load for consistent spawning
                 const opts = {
                     app: this.app,
-                    groupCount: groupCount,
-                    groupSize: groupSize,
+                    groupCount: flockGui.groups,
+                    groupSize: flockGui.fishPerGroup,
                     center: new THREE.Vector3(0, 4.0, 0),
-                    spawnRadius: flockGui.spawnRadius,
-                    // preserve scene bounds from previous flock when recreating
-                    sceneBounds: (flock && typeof flock.sceneBounds === 'number') ? flock.sceneBounds : 9.6,
-                    maxSpeed: flockGui.maxSpeed,
-                    maxForce: flockGui.maxForce,
-                    perception: flockGui.perception,
-                    separationDist: flockGui.separationDist,
-                    wSeparation: flockGui.wSeparation,
-                    wAlignment: flockGui.wAlignment,
-                    wCohesion: flockGui.wCohesion
+                    spawnRadius: 8.0,
+                    sceneBounds: 9.6,
+                    scalesTexture: this.contents.scalesTexture
                 };
                 this.contents.flock = new MyFlock(opts);
                 this.contents.fishGroup.add(this.contents.flock.group);

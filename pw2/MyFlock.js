@@ -6,17 +6,17 @@ class MyFlock {
   constructor(options = {}) {
     this.app = options.app || null;
     this.count = options.count || 100;
-    this.center = options.center ? options.center.clone() : new THREE.Vector3(0, 3, 0);
+    this.center = options.center ? options.center.clone() : new THREE.Vector3(0, 1, 0);
     this.spawnRadius = options.spawnRadius || 7.0;
     this.maxSpeed = options.maxSpeed || 1.5;
     this.maxForce = options.maxForce || 0.5;
     this.perception = options.perception || 1.7; // neighbor radius (user default)
-    this.separationDist = options.separationDist || 1.4; // desired separation (user default)
+    this.separationDist = options.separationDist || 2.2; // increased: more space between fish
 
   // rule weights
-  this.wSeparation = options.wSeparation ?? 2.9;
-    this.wAlignment = options.wAlignment ?? 2.25;
-    this.wCohesion = options.wCohesion ?? 2.55;
+  this.wSeparation = options.wSeparation ?? 3.7; // stronger separation
+    this.wAlignment = options.wAlignment ?? 1.7; // less alignment
+    this.wCohesion = options.wCohesion ?? 1.5; // less cohesion
     this.maxNeighbors = Math.max(1, options.maxNeighbors ?? 64);
       this.neighborCacheTTL = Math.max(0, options.neighborCacheTTL ?? 1);
 
@@ -27,7 +27,7 @@ class MyFlock {
   // leaders: one leader per group
   this.leaders = [];
   this.leaderRadius = options.leaderRadius || 3.0; // units within which attraction applies
-  this.leaderWeight = options.leaderWeight || 3; // default attraction weight (smaller than avoidance)
+  this.leaderWeight = options.leaderWeight || 2; // further reduced: leader attraction
   this.leaderPaths = options.leaderPaths || null; // optional array of keyframes per leader
   this.leaderNeighborWeight = options.leaderNeighborWeight ?? 1.0; // weight when counting leaders as neighbors
   // leader avoidance tuning: how strongly leaders avoid avoidTargets and extra margin
@@ -155,7 +155,7 @@ class MyFlock {
       const leaderHue = (Math.random() * 0.5) + 0.5;
       const leaderColor = new THREE.Color().setHSL(leaderHue, 0.7, 0.55);
   const leaderSize = 0.9; // base scale factor for leader (MyFish uses `size` scalar) - reduced to be slightly smaller
-  const leader = new MyFish({ size: leaderSize, color: leaderColor, basePos: lc.clone(), phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * 1.2, scalesTexture: this.scalesTexture });
+  const leader = new MyFish({ size: leaderSize, color: leaderColor, basePos: lc.clone(), phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * 1.05, scalesTexture: this.scalesTexture });
       leader.position.copy(lc);
       // assign a path: use provided leaderPaths[g] if available, otherwise generate a small circular path around lc
       let keyframes = null;
@@ -658,9 +658,22 @@ class MyFlock {
       } catch (e) {}
       collisionTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - collisionStart;
 
-      // combine forces and integrate
+      // Reduce separation weight if a leader is close (following a leader)
+      let separationWeight = this.wSeparation;
+      let leaderNearby = false;
+      if (this.leaders && this.leaders.length > 0) {
+        for (let L of this.leaders) {
+          if (!L) continue;
+          const dL = posi.distanceTo(L.position);
+          if (dL < this.leaderRadius) {
+            leaderNearby = true;
+            break;
+          }
+        }
+      }
+      if (leaderNearby) separationWeight *= 0.45; // reduce separation when following leader
       const accel = new THREE.Vector3();
-      accel.add(steerSeparation.multiplyScalar(this.wSeparation));
+      accel.add(steerSeparation.multiplyScalar(separationWeight));
       accel.add(steerAlignment.multiplyScalar(this.wAlignment));
       accel.add(steerCohesion.multiplyScalar(this.wCohesion));
 
@@ -734,8 +747,14 @@ class MyFlock {
   const jitter = (Math.random() - 0.5) * 0.08;
   accel.add(new THREE.Vector3((Math.random() - 0.5) * jitter, (Math.random() - 0.5) * jitter * 0.08, (Math.random() - 0.5) * jitter));
 
-      // integrate velocity
-      vel_i.add(accel.multiplyScalar(delta));
+      // add persistent random wander to prevent staleness
+      const wanderStrength = 0.18;
+      const wander = new THREE.Vector3(
+        (Math.random() - 0.5) * wanderStrength,
+        (Math.random() - 0.5) * wanderStrength * 0.5,
+        (Math.random() - 0.5) * wanderStrength
+      );
+      vel_i.add(accel.multiplyScalar(delta)).add(wander.multiplyScalar(delta));
       // small damping
       vel_i.multiplyScalar(0.985);
       this._limit(vel_i, this.maxSpeed);
