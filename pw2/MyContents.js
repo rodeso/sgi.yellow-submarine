@@ -12,6 +12,7 @@ import { MyVent } from './MyVent.js';
 import MySkySphere from './MySkySphere.js';
 import MyWall from './MyWall.js';
 import MyGlassWall from './MyGlassWall.js';
+import MyWaterCeiling from './MyWaterCeiling.js';
 import { MySandPuff } from './MySandPuff.js';
 import { MyMarineSnow } from './MyMarineSnow.js';
 import { MySandGenerator } from './MySandGenerator.js'; 
@@ -329,6 +330,16 @@ class MyContents  {
         frontWall.setPosition(0, wallPosY, half + wallThickness / 2);
         this.app.scene.add(frontWall);
         if (frontWall.mesh) { frontWall.mesh.castShadow = false; frontWall.mesh.receiveShadow = true; }
+
+        // Create a water ceiling object (module handles shader and updates)
+        try {
+            // place ceiling slightly lower inside the aquarium
+            const ceilingY = wallHeight - extendDown - 0.6; // lowered by ~1 unit
+            this.waterCeiling = new MyWaterCeiling(this.app, { size: planeSize, segments: 128 });
+            this.waterCeiling.addToScene(this.app.scene, ceilingY);
+        } catch (e) {
+            console.warn('Failed to create MyWaterCeiling:', e);
+        }
 
         // Spawn scene objects
         for (let i = 0; i < this.maxRocks; ++i) {
@@ -757,6 +768,12 @@ class MyContents  {
         if (this.sky && this.app && this.app.camera) {
             try { this.sky.update(this.app.camera); } catch (e) {}
         }
+        // Update water ceiling object if present
+        try {
+            if (this.waterCeiling && typeof this.waterCeiling.update === 'function') {
+                this.waterCeiling.update(delta);
+            }
+        } catch (e) {}
         submarineTime = now() - submarineStart;
 
         // 3. Resolve Submarine Collisions using BVH shapecast
