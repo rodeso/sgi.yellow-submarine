@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MeshBVH } from '../lib/three-mesh-bvh/index.module.js';
 import { FishShader } from './shaders/FishShader.js';
+import { FishTextureShader } from './shaders/FishTextureShader.js';
 
 /**
  * MyFish: customizable fish with 4-sided pyramid head, long 4-sided pyramid tail, and animated fins.
@@ -100,59 +101,53 @@ class MyFish extends THREE.Object3D {
       }
     }
 
-    // Create unique materials for this fish instance (each fish gets unique seed)
-    const shader = FishShader;
-    const fishSeed = Math.random() * 100.0; // Unique seed per fish
-    
-    // Choose a highly-different palette per group (or randomized per fish)
+    // --- COLOR & UNIFORMS SETUP ---
+    const fishSeed = Math.random() * 1000.0;
+
     const PALETTES = [
-      [new THREE.Color(0.95,0.12,0.12), new THREE.Color(1.0,0.62,0.12)], // red -> orange
-      [new THREE.Color(0.12,0.62,0.95), new THREE.Color(0.22,0.95,0.62)], // blue -> aqua
-      [new THREE.Color(0.82,0.18,0.84), new THREE.Color(0.18,0.84,0.72)], // magenta -> teal
-      [new THREE.Color(0.98,0.95,0.14), new THREE.Color(0.38,0.12,0.72)], // yellow -> purple
-      [new THREE.Color(0.10,0.80,0.80), new THREE.Color(0.95,0.30,0.65)], // cyan -> pink
-      [new THREE.Color(0.05,0.35,0.95), new THREE.Color(0.95,0.83,0.20)]  // deep blue -> gold
+      [0xaa0000, 0xff4444, 0x550000, 0xffaa00, 0x220000], 
+      [0x0044aa, 0x00aaff, 0x002255, 0x00ffaa, 0x001133], 
+      [0x8800aa, 0xcc44ff, 0x440055, 0x00ccaa, 0x220033], 
+      [0xeeee00, 0xffff88, 0xaa8800, 0x6600aa, 0x333300], 
+      [0x00aaaa, 0x00ffff, 0x005555, 0xff00aa, 0x002222], 
+      [0x0022aa, 0x4466ff, 0x001144, 0xffcc00, 0xffffff]  
     ];
+
     let paletteIndex = Math.floor(fishSeed) % PALETTES.length;
     if (typeof options.group === 'number') paletteIndex = options.group % PALETTES.length;
-    const basePalette = PALETTES[paletteIndex];
-    // allow slight per-fish variation by mixing with the fish color
-    const paletteA = basePalette[0].clone().lerp(this.color, 0.15);
-    const paletteB = basePalette[1].clone().lerp(this.color, 0.05);
-    const skinnedMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        map: { value: scalesTex },
-        noiseScale: { value: 3.0 },
-        noiseStrength: { value: 1.0 }, // more visible noise
-        noiseSeed: { value: fishSeed },
-        paletteA: { value: paletteA },
-        paletteB: { value: paletteB },
-        colorMix: { value: 0.85 }
-      },
-      vertexShader: shader.vertexShader,
-      fragmentShader: shader.fragmentShader,
-      side: THREE.DoubleSide,
-      transparent: false
+    const colorArray = PALETTES[paletteIndex].map(c => new THREE.Color(c));
+
+    // Shared Uniform Values
+    const sharedUniforms = {
+      uTime: { value: 0 },
+      uScale: { value: 2.5 },
+      uSeed: { value: fishSeed },
+      uColors: { value: colorArray }
+    };
+
+    // --- MATERIAL 1: LOW POLY (No Map) ---
+    // Uses 'FishShader'
+    const material = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.clone(sharedUniforms),
+      vertexShader: FishShader.vertexShader,
+      fragmentShader: FishShader.fragmentShader,
+      side: THREE.DoubleSide
     });
 
-    const material = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        map: { value: scalesTex },
-        noiseScale: { value: 3.0 },
-        noiseStrength: { value: 1.0 }, // more visible noise
-        noiseSeed: { value: fishSeed },
-        paletteA: { value: paletteA.clone().multiplyScalar(0.95) },
-        paletteB: { value: paletteB.clone() },
-        colorMix: { value: 0.7 }
-      },
-      vertexShader: shader.vertexShader,
-      fragmentShader: shader.fragmentShader,
-      side: THREE.DoubleSide,
-      transparent: false
+    // --- MATERIAL 2: HIGH POLY (Skinned + Map) ---
+    // Uses 'FishTextureShader'
+    const highPolyUniforms = THREE.UniformsUtils.clone(sharedUniforms);
+    highPolyUniforms.uMap = { value: scalesTex }; // Add texture here
+
+    const skinnedMat = new THREE.ShaderMaterial({
+      uniforms: highPolyUniforms,
+      vertexShader: FishTextureShader.vertexShader,
+      fragmentShader: FishTextureShader.fragmentShader,
+      side: THREE.DoubleSide
     });
-    
+    // enable skinning after construction to avoid passing unknown props to setValues
+    skinnedMat.skinning = true;
+    skinnedMat.needsUpdate = true;
     // Store materials on this instance for updates
     this._skinnedMat = skinnedMat;
     this._staticMat = material;
@@ -486,13 +481,8 @@ class MyFish extends THREE.Object3D {
   }
 
   update(delta) {
-    // Update shader time uniform for this fish's materials
-    if (this._skinnedMat && this._skinnedMat.uniforms) {
-      this._skinnedMat.uniforms.uTime.value += delta;
-    }
-    if (this._staticMat && this._staticMat.uniforms) {
-      this._staticMat.uniforms.uTime.value += delta;
-    }
+    // Shaders are static for fish appearance now — do not advance `uTime`.
+    // (Per-frame animation removed so material looks constant.)
     
     // Animation and LOD update (only if not paused)
     if (!this.app || !this.app.timePaused) {
