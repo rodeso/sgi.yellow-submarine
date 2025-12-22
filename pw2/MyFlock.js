@@ -135,7 +135,7 @@ class MyFlock {
         const speedFactor = 0.6 + Math.random() * 0.8; // 0.6 .. 1.4
         const fish = new MyFish({ size: size, color: color, basePos: pos, phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * speedFactor,
           bodyLength: bodyLength, bodyWidth: bodyWidth, bodyHeight: bodyHeight,
-          tailLength: tailLength, tailWidth: tailWidth, tailHeight: tailHeight, scalesTexture: this.scalesTexture });
+          tailLength: tailLength, tailWidth: tailWidth, tailHeight: tailHeight, scalesTexture: this.scalesTexture, group: g });
         fish.position.copy(pos);
         const dir = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5) * 0.2, (Math.random() - 0.5)).normalize();
         const vel = dir.multiplyScalar(this.maxSpeed * (0.4 + Math.random() * 0.8));

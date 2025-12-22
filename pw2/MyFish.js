@@ -104,32 +104,53 @@ class MyFish extends THREE.Object3D {
     const shader = FishShader;
     const fishSeed = Math.random() * 100.0; // Unique seed per fish
     
+    // Choose a highly-different palette per group (or randomized per fish)
+    const PALETTES = [
+      [new THREE.Color(0.95,0.12,0.12), new THREE.Color(1.0,0.62,0.12)], // red -> orange
+      [new THREE.Color(0.12,0.62,0.95), new THREE.Color(0.22,0.95,0.62)], // blue -> aqua
+      [new THREE.Color(0.82,0.18,0.84), new THREE.Color(0.18,0.84,0.72)], // magenta -> teal
+      [new THREE.Color(0.98,0.95,0.14), new THREE.Color(0.38,0.12,0.72)], // yellow -> purple
+      [new THREE.Color(0.10,0.80,0.80), new THREE.Color(0.95,0.30,0.65)], // cyan -> pink
+      [new THREE.Color(0.05,0.35,0.95), new THREE.Color(0.95,0.83,0.20)]  // deep blue -> gold
+    ];
+    let paletteIndex = Math.floor(fishSeed) % PALETTES.length;
+    if (typeof options.group === 'number') paletteIndex = options.group % PALETTES.length;
+    const basePalette = PALETTES[paletteIndex];
+    // allow slight per-fish variation by mixing with the fish color
+    const paletteA = basePalette[0].clone().lerp(this.color, 0.15);
+    const paletteB = basePalette[1].clone().lerp(this.color, 0.05);
     const skinnedMat = new THREE.ShaderMaterial({
-        uniforms: {
-            uTime: { value: 0 },
-            map: { value: scalesTex },
-            noiseScale: { value: 3.0 },
-            noiseStrength: { value: 0.7 },
-            noiseSeed: { value: fishSeed }
-        },
-        vertexShader: shader.vertexShader,
-        fragmentShader: shader.fragmentShader,
-        side: THREE.DoubleSide,
-        transparent: false
+      uniforms: {
+        uTime: { value: 0 },
+        map: { value: scalesTex },
+        noiseScale: { value: 3.0 },
+        noiseStrength: { value: 1.0 }, // more visible noise
+        noiseSeed: { value: fishSeed },
+        paletteA: { value: paletteA },
+        paletteB: { value: paletteB },
+        colorMix: { value: 0.85 }
+      },
+      vertexShader: shader.vertexShader,
+      fragmentShader: shader.fragmentShader,
+      side: THREE.DoubleSide,
+      transparent: false
     });
-    
+
     const material = new THREE.ShaderMaterial({
-        uniforms: {
-            uTime: { value: 0 },
-            map: { value: scalesTex },
-            noiseScale: { value: 3.0 },
-            noiseStrength: { value: 0.3 },
-            noiseSeed: { value: fishSeed }
-        },
-        vertexShader: shader.vertexShader,
-        fragmentShader: shader.fragmentShader,
-        side: THREE.DoubleSide,
-        transparent: false
+      uniforms: {
+        uTime: { value: 0 },
+        map: { value: scalesTex },
+        noiseScale: { value: 3.0 },
+        noiseStrength: { value: 1.0 }, // more visible noise
+        noiseSeed: { value: fishSeed },
+        paletteA: { value: paletteA.clone().multiplyScalar(0.95) },
+        paletteB: { value: paletteB.clone() },
+        colorMix: { value: 0.7 }
+      },
+      vertexShader: shader.vertexShader,
+      fragmentShader: shader.fragmentShader,
+      side: THREE.DoubleSide,
+      transparent: false
     });
     
     // Store materials on this instance for updates

@@ -12,7 +12,11 @@ const FishShader = {
 		'map': { value: null },
 		'noiseScale': { value: 3.0 },
 		'noiseStrength': { value: 0.3 },
-		'noiseSeed': { value: 0.0 }
+		'noiseSeed': { value: 0.0 },
+		// palette blending uniforms
+		'paletteA': { value: null },
+		'paletteB': { value: null },
+		'colorMix': { value: 0.6 }
 	},
 
 	vertexShader: /* glsl */`
@@ -42,6 +46,9 @@ const FishShader = {
 		uniform float noiseScale;
 		uniform float noiseStrength;
 		uniform float noiseSeed;
+		uniform vec3 paletteA;
+		uniform vec3 paletteB;
+		uniform float colorMix;
 		
 		varying vec2 vUv;
 		varying vec3 vNormal;
@@ -126,7 +133,10 @@ const FishShader = {
 			
 			// Combine texture, noise, and vertex colors
 			vec3 baseColor = texColor.rgb * vColor;
-			vec3 finalColor = mix(baseColor, baseColor * noise, noiseStrength);
+			// build a color mesh from two palette colors driven by noise
+			vec3 meshColor = mix(paletteA, paletteB, noise);
+			// blend mesh color with base color using noiseStrength and colorMix
+			vec3 finalColor = mix(baseColor, meshColor * baseColor, noiseStrength * colorMix);
 			
 			// Basic lighting (simplified Phong)
 			vec3 normal = normalize(vNormal);
