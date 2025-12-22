@@ -6,17 +6,17 @@ class MyFlock {
   constructor(options = {}) {
     this.app = options.app || null;
     this.count = options.count || 100;
-    this.center = options.center ? options.center.clone() : new THREE.Vector3(0, 1, 0);
+    this.center = options.center ? options.center.clone() : new THREE.Vector3(0, 3, 0);
     this.spawnRadius = options.spawnRadius || 7.0;
     this.maxSpeed = options.maxSpeed || 1.5;
     this.maxForce = options.maxForce || 0.5;
-    this.perception = options.perception || 1.3; // neighbor radius
-    this.separationDist = options.separationDist || 0.7; // desired separation
+    this.perception = options.perception || 1.7; // neighbor radius (user default)
+    this.separationDist = options.separationDist || 1.4; // desired separation (user default)
 
   // rule weights
-  this.wSeparation = options.wSeparation ?? 2.35;
-    this.wAlignment = options.wAlignment ?? 2.0;
-    this.wCohesion = options.wCohesion ?? 1.3;
+  this.wSeparation = options.wSeparation ?? 2.9;
+    this.wAlignment = options.wAlignment ?? 2.25;
+    this.wCohesion = options.wCohesion ?? 2.55;
     this.maxNeighbors = Math.max(1, options.maxNeighbors ?? 64);
       this.neighborCacheTTL = Math.max(0, options.neighborCacheTTL ?? 1);
 
@@ -37,7 +37,7 @@ class MyFlock {
   this.leaderFleeSpeedFactor = options.leaderFleeSpeedFactor ?? 2.0;
   // minimum allowed Y for leaders (prevent going below plane)
   // Raise default so leaders/boids are not hugging the plane
-  this.leaderMinY = options.leaderMinY ?? 1.0;
+  this.leaderMinY = options.leaderMinY ?? 2.0;
   // maximum allowed Y for leaders
   this.leaderMaxY = options.leaderMaxY ?? 10.0;
   // scene bounds used to clamp generated keyframes (same as containment bounds in update)
@@ -49,6 +49,8 @@ class MyFlock {
   this.pathWeight = options.pathWeight ?? 0.3; // how strongly boids follow group path
   this.groupPathSpeeds = options.groupPathSpeeds || null; // optional per-group time scale
     this._groupPathTimes = [];
+  // ensure new boids start near leaders to avoid getting lost
+  this.spawnNearLeader = (options.spawnNearLeader !== undefined) ? options.spawnNearLeader : true;
 
   // BVH debug logging helpers
   this._lastBVHMode = false;
@@ -135,7 +137,7 @@ class MyFlock {
           bodyLength: bodyLength, bodyWidth: bodyWidth, bodyHeight: bodyHeight,
           tailLength: tailLength, tailWidth: tailWidth, tailHeight: tailHeight, scalesTexture: this.scalesTexture });
         fish.position.copy(pos);
-        const dir = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.2) * 0.1, (Math.random() - 0.5)).normalize();
+        const dir = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5) * 0.2, (Math.random() - 0.5)).normalize();
         const vel = dir.multiplyScalar(this.maxSpeed * (0.4 + Math.random() * 0.8));
         this.group.add(fish);
         this.boids.push({ fish, vel, group: g });
@@ -174,7 +176,8 @@ class MyFlock {
           // sample positions across a broad area (not strictly circular)
           let px = lc.x + (Math.random() * 2 - 1) * planeExtent;
           // allow larger vertical variation for leader keyframes so leaders can roam higher
-          let py = THREE.MathUtils.clamp(lc.y + (Math.random() * 2 - 1) * 2.0, minY, maxY);
+          // sample uniformly within the allowed vertical band to avoid clustering at minY
+          let py = THREE.MathUtils.lerp(minY + 0.5, maxY - 0.5, Math.random());
           let pz = lc.z + (Math.random() * 2 - 1) * planeExtent;
           // clamp to scene bounds so leaders do not wander outside containment
           const limit = Math.max(1.0, this.sceneBounds - 1.0);
@@ -200,6 +203,41 @@ class MyFlock {
       if (keyframes) leader.setPath(keyframes, { loop: true, followOrientation: true, offset: new THREE.Vector3(0,0,0) });
       this.group.add(leader);
       this.leaders.push(leader);
+    }
+
+    // Optionally reseat newly spawned boids near their group's leader so they start together
+    if (this.spawnNearLeader && this.leaders && this.leaders.length > 0) {
+      const horiz = Math.max(0.3, this.intraGroupRadius * 0.5);
+      const vert = Math.max(0.15, this.intraGroupRadius * 0.25);
+      for (let i = 0; i < this.boids.length; i++) {
+        const bi = this.boids[i];
+        const L = this.leaders[Math.min(bi.group || 0, this.leaders.length - 1)];
+        if (!L) continue;
+        const offset = new THREE.Vector3(
+          (Math.random() * 2 - 1) * horiz,
+          (Math.random() * 2 - 1) * vert,
+          (Math.random() * 2 - 1) * horiz
+        );
+        bi.fish.position.copy(L.position).add(offset);
+        // ensure within a comfortable distance from leader
+        const toLeader = L.position.clone().sub(bi.fish.position);
+        const d = toLeader.length();
+        const desired = this.leaderRadius * 0.6;
+        if (d > desired) {
+          toLeader.setLength(Math.max(0, d - desired));
+          bi.fish.position.add(toLeader);
+        }
+        // set initial velocity to follow/orbit the leader
+        const up = new THREE.Vector3(0, 1, 0);
+        let dir = new THREE.Vector3().crossVectors(toLeader, up);
+        if (dir.lengthSq() < 1e-6) dir = toLeader.clone();
+        if (dir.lengthSq() < 1e-6) dir.set((Math.random() - 0.5), (Math.random() - 0.5) * 0.2, (Math.random() - 0.5));
+        dir.normalize();
+        const baseSpeed = this.maxSpeed * (0.45 + Math.random() * 0.5);
+        bi.vel.copy(dir.multiplyScalar(baseSpeed));
+      }
+      // mark BVH as dirty since we moved boids
+      this._bvhNeedsRebuild = true;
     }
 
     // prepare group paths (generate defaults if not provided)
@@ -690,8 +728,8 @@ class MyFlock {
         }
       }
 
-  // reduce vertical influence so boids prefer horizontal motion
-  accel.y *= 0.2;
+  // allow more vertical influence so boids can climb from the floor
+  accel.y *= 0.35;
   // small random jitter to break symmetry (mostly horizontal)
   const jitter = (Math.random() - 0.5) * 0.08;
   accel.add(new THREE.Vector3((Math.random() - 0.5) * jitter, (Math.random() - 0.5) * jitter * 0.08, (Math.random() - 0.5) * jitter));
