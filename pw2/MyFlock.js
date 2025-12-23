@@ -10,63 +10,54 @@ class MyFlock {
     this.spawnRadius = options.spawnRadius || 7.0;
     this.maxSpeed = options.maxSpeed || 1.5;
     this.maxForce = options.maxForce || 0.5;
-    this.perception = options.perception || 1.7; // neighbor radius (user default)
-    this.separationDist = options.separationDist || 2.2; // increased: more space between fish
+    this.perception = options.perception || 1.7;
+    this.separationDist = options.separationDist || 2.2;
 
-  // rule weights
-  this.wSeparation = options.wSeparation ?? 3.7; // stronger separation
-    this.wAlignment = options.wAlignment ?? 1.7; // less alignment
-    this.wCohesion = options.wCohesion ?? 1.5; // less cohesion
+    // rule weights
+    this.wSeparation = options.wSeparation ?? 3.7;
+    this.wAlignment = options.wAlignment ?? 1.7;
+    this.wCohesion = options.wCohesion ?? 1.5;
     this.maxNeighbors = Math.max(1, options.maxNeighbors ?? 64);
-      this.neighborCacheTTL = Math.max(0, options.neighborCacheTTL ?? 1);
+    this.neighborCacheTTL = Math.max(0, options.neighborCacheTTL ?? 1);
 
-  // Grouped spawning support
-  this.groupCount = (options.groupCount !== undefined) ? options.groupCount : 6;
-  this.groupSize = (options.groupSize !== undefined) ? options.groupSize : 25;
-  this.groupSpread = options.groupSpread || Math.max(2.0, this.spawnRadius);
-  // leaders: one leader per group
-  this.leaders = [];
-  this.leaderRadius = options.leaderRadius || 3.0; // units within which attraction applies
-  this.leaderWeight = options.leaderWeight || 2; // further reduced: leader attraction
-  this.leaderPaths = options.leaderPaths || null; // optional array of keyframes per leader
-  this.leaderNeighborWeight = options.leaderNeighborWeight ?? 1.0; // weight when counting leaders as neighbors
-  // leader avoidance tuning: how strongly leaders avoid avoidTargets and extra margin
-  this.leaderAvoidWeight = options.leaderAvoidWeight ?? 1.5;
-  this.leaderAvoidMargin = options.leaderAvoidMargin ?? 1.0;
-  // when fleeing, multiply leader maxSpeed/maxForce by this factor
-  this.leaderFleeSpeedFactor = options.leaderFleeSpeedFactor ?? 2.0;
-  // minimum allowed Y for leaders (prevent going below plane)
-  // Raise default so leaders/boids are not hugging the plane
-  this.leaderMinY = options.leaderMinY ?? 2.0;
-  // maximum allowed Y for leaders
-  this.leaderMaxY = options.leaderMaxY ?? 10.0;
-  // scene bounds used to clamp generated keyframes (same as containment bounds in update)
-  this.sceneBounds = options.sceneBounds ?? 12.0;
-  // how tightly fish are clustered around their group's center
-  this.intraGroupRadius = options.intraGroupRadius ?? Math.min(1.0, this.spawnRadius * 0.25);
-  // per-group path guidance (blend with flocking)
-  this.groupPaths = options.groupPaths || null; // optional array of keyframe arrays per group
-  this.pathWeight = options.pathWeight ?? 0.3; // how strongly boids follow group path
-  this.groupPathSpeeds = options.groupPathSpeeds || null; // optional per-group time scale
+    // Grouped spawning support
+    this.groupCount = (options.groupCount !== undefined) ? options.groupCount : 6;
+    this.groupSize = (options.groupSize !== undefined) ? options.groupSize : 25;
+    this.groupSpread = options.groupSpread || Math.max(2.0, this.spawnRadius);
+
+    // leaders: one leader per group
+    this.leaders = [];
+    this.leaderRadius = options.leaderRadius || 3.0; // units within which attraction applies
+    this.leaderWeight = options.leaderWeight || 2; // further reduced: leader attraction
+    this.leaderPaths = options.leaderPaths || null; // optional array of keyframes per leader
+    this.leaderNeighborWeight = options.leaderNeighborWeight ?? 1.0; // weight when counting leaders as neighbors
+    // leader avoidance tuning: how strongly leaders avoid avoidTargets and extra margin
+    this.leaderAvoidWeight = options.leaderAvoidWeight ?? 1.5;
+    this.leaderAvoidMargin = options.leaderAvoidMargin ?? 1.0;
+    // when fleeing, multiply leader maxSpeed/maxForce by this factor
+    this.leaderFleeSpeedFactor = options.leaderFleeSpeedFactor ?? 2.0;
+    // allowed Y for leaders (prevent going outside aquarium vertical bounds)
+    this.leaderMinY = options.leaderMinY ?? 2.0;
+    this.leaderMaxY = options.leaderMaxY ?? 10.0;
+
+    // scene bounds used to clamp generated keyframes (same as containment bounds in update)
+    this.sceneBounds = options.sceneBounds ?? 12.0;
+    // how tightly fish are clustered around their group's center
+    this.intraGroupRadius = options.intraGroupRadius ?? Math.min(1.0, this.spawnRadius * 0.25);
+    // per-group path guidance (blend with flocking)
+    this.groupPaths = options.groupPaths || null; // optional array of keyframe arrays per group
+    this.pathWeight = options.pathWeight ?? 0.3; // how strongly boids follow group path
+    this.groupPathSpeeds = options.groupPathSpeeds || null; // optional per-group time scale
     this._groupPathTimes = [];
-  // ensure new boids start near leaders to avoid getting lost
-  this.spawnNearLeader = (options.spawnNearLeader !== undefined) ? options.spawnNearLeader : true;
+    // ensure new boids start near leaders to avoid getting lost
+    this.spawnNearLeader = (options.spawnNearLeader !== undefined) ? options.spawnNearLeader : true;
 
-  // BVH debug logging helpers
-  this._lastBVHMode = false;
-    this._perfLogCounter = 0;
-    this._perfSamples = {
-      frame: 0,
-      neighborTime: 0,
-      avoidanceTime: 0,
-      collisionTime: 0,
-      totalTime: 0,
-      boidCount: 0
-    };
+    // BVH debug logging helpers
+    this._lastBVHMode = false;
     this._frameId = 0;
     this._neighborCache = [];
-  // shared texture references (passed from MyContents) - used to avoid per-fish texture loads
-  this.scalesTexture = options.scalesTexture || null;
+    // shared texture references (passed from MyContents) - used to avoid per-fish texture loads
+    this.scalesTexture = options.scalesTexture || null;
     this._sharedNeighborSphere = new THREE.Sphere();
 
     this.group = new THREE.Group();
@@ -82,8 +73,6 @@ class MyFlock {
     if (this.groupCount > 1) {
       this.count = this.groupCount * this.groupSize;
     }
-    
-    
 
     const groupCenters = [];
     if (this.groupCount > 1) {
@@ -154,9 +143,10 @@ class MyFlock {
       // choose leader color distinct from group hue
       const leaderHue = (Math.random() * 0.5) + 0.5;
       const leaderColor = new THREE.Color().setHSL(leaderHue, 0.7, 0.55);
-  const leaderSize = 0.9; // base scale factor for leader (MyFish uses `size` scalar) - reduced to be slightly smaller
-  const leader = new MyFish({ size: leaderSize, color: leaderColor, basePos: lc.clone(), phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * 1.05, scalesTexture: this.scalesTexture });
+      const leaderSize = 0.9; // base scale factor for leader (MyFish uses `size` scalar) - reduced to be slightly smaller
+      const leader = new MyFish({ size: leaderSize, color: leaderColor, basePos: lc.clone(), phase: Math.random() * Math.PI * 2, speed: this.maxSpeed * 1.05, scalesTexture: this.scalesTexture });
       leader.position.copy(lc);
+
       // assign a path: use provided leaderPaths[g] if available, otherwise generate a small circular path around lc
       let keyframes = null;
       if (Array.isArray(this.leaderPaths) && this.leaderPaths[g]) {
@@ -413,10 +403,6 @@ class MyFlock {
   update(delta) {
     if (!delta) return;
     this._frameId++;
-    const frameStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
-    let neighborTime = 0;
-    let avoidanceTime = 0;
-    let collisionTime = 0;
     // update obstacles in contents so collision queries are fresh
     try {
       if (this.app && this.app.contents && typeof this.app.contents._updateObstacles === 'function') {
@@ -450,11 +436,11 @@ class MyFlock {
             }
           }
         }
-  // apply avoidance offset to leader's path offset (so MyFish follows path+offset)
-  L._avoidOffset = avoidOffset;
-  L._pathOffset = L._originalPathOffset.clone().add(avoidOffset);
-  // ensure the path offset does not push the leader below the minimum Y
-  if (L._pathOffset) L._pathOffset.y = Math.max(L._pathOffset.y, this.leaderMinY);
+        // apply avoidance offset to leader's path offset (so MyFish follows path+offset)
+        L._avoidOffset = avoidOffset;
+        L._pathOffset = L._originalPathOffset.clone().add(avoidOffset);
+        // ensure the path offset does not push the leader below the minimum Y
+        if (L._pathOffset) L._pathOffset.y = Math.max(L._pathOffset.y, this.leaderMinY);
         // if leader is actively avoiding, temporarily boost its movement capability
         const isAvoiding = avoidOffset.lengthSq() > 1e-6;
         if (isAvoiding) {
@@ -513,7 +499,6 @@ class MyFlock {
       let total = 0;
 
       const useBVH = useBVHGlobal;
-      const neighborStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
       if (useBVH) {
         const cacheEntry = this._neighborCache[i] || (this._neighborCache[i] = { frame: -Infinity, data: [] });
         if (!cacheEntry.data) cacheEntry.data = [];
@@ -554,8 +539,7 @@ class MyFlock {
             total++;
           }
         }
-  }
-  neighborTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - neighborStart;
+      }
 
       // include leaders as neighbors for separation/alignment/cohesion, weighted
       if (this.leaders && this.leaders.length > 0) {
@@ -575,7 +559,7 @@ class MyFlock {
         }
       }
 
-  if (total > 0) {
+      if (total > 0) {
         // Separation
         steerSeparation.divideScalar(total);
         if (steerSeparation.lengthSq() > 0) {
@@ -599,7 +583,6 @@ class MyFlock {
       // avoidance for dangerous targets (e.g., submarine)
       let steerAvoid = new THREE.Vector3();
       let avoidCount = 0;
-      const avoidStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
       if (this.avoidTargets && this.avoidTargets.length > 0) {
         for (let at of this.avoidTargets) {
           if (!at || !at.target) continue;
@@ -617,10 +600,8 @@ class MyFlock {
           }
         }
       }
-      avoidanceTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - avoidStart;
 
-      // collisions with scene obstacles — use simple sphere-approx avoidance (fast broadphase only)
-      const collisionStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+      // collisions with scene obstacles
       try {
         if (this.app && this.app.contents && this.app.contents.enableCollisions) {
           const contents = this.app.contents;
@@ -656,7 +637,6 @@ class MyFlock {
           }
         }
       } catch (e) {}
-      collisionTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - collisionStart;
 
       // Reduce separation weight if a leader is close (following a leader)
       let separationWeight = this.wSeparation;
@@ -687,7 +667,7 @@ class MyFlock {
         accel.add(steerAvoid);
       }
 
-  // attraction to leaders (one per group). Bounded quadratic falloff: strength increases as
+      // attraction to leaders (one per group). Bounded quadratic falloff: strength increases as
       // distance decreases, but remains stable near zero distance.
       if (this.leaders && this.leaders.length > 0) {
         // accumulate weighted direction vectors toward leaders (bounded quadratic falloff)
@@ -741,11 +721,11 @@ class MyFlock {
         }
       }
 
-  // allow more vertical influence so boids can climb from the floor
-  accel.y *= 0.35;
-  // small random jitter to break symmetry (mostly horizontal)
-  const jitter = (Math.random() - 0.5) * 0.08;
-  accel.add(new THREE.Vector3((Math.random() - 0.5) * jitter, (Math.random() - 0.5) * jitter * 0.08, (Math.random() - 0.5) * jitter));
+      // allow more vertical influence so boids can climb from the floor
+      accel.y *= 0.35;
+      // small random jitter to break symmetry (mostly horizontal)
+      const jitter = (Math.random() - 0.5) * 0.08;
+      accel.add(new THREE.Vector3((Math.random() - 0.5) * jitter, (Math.random() - 0.5) * jitter * 0.08, (Math.random() - 0.5) * jitter));
 
       // add persistent random wander to prevent staleness
       const wanderStrength = 0.18;
@@ -767,13 +747,13 @@ class MyFlock {
         vel_i.copy(rnd.multiplyScalar(0.15 * this.maxSpeed));
       }
 
-  // containment: pre-emptive steering near edges (use configured sceneBounds)
-  const bounds = (typeof this.sceneBounds === 'number' && !isNaN(this.sceneBounds)) ? this.sceneBounds : 12;
+      // containment: pre-emptive steering near edges (use configured sceneBounds)
+      const bounds = (typeof this.sceneBounds === 'number' && !isNaN(this.sceneBounds)) ? this.sceneBounds : 12;
       const margin = 2.0;
       let nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
-  const minY = (typeof this.leaderMinY === 'number') ? this.leaderMinY : 0.05;
-  const maxY = (typeof this.leaderMaxY === 'number') ? this.leaderMaxY : 10.0;
-  nextPos.y = Math.max(minY, Math.min(maxY, nextPos.y));
+      const minY = (typeof this.leaderMinY === 'number') ? this.leaderMinY : 0.05;
+      const maxY = (typeof this.leaderMaxY === 'number') ? this.leaderMaxY : 10.0;
+      nextPos.y = Math.max(minY, Math.min(maxY, nextPos.y));
 
       const steerEdge = new THREE.Vector3();
       const distToPosX = bounds - nextPos.x;
@@ -794,13 +774,13 @@ class MyFlock {
         nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
       }
 
-  // Strictly clamp horizontal bounds so boids never leave scene
-  const clampedX = Math.max(-bounds, Math.min(bounds, nextPos.x));
-  const clampedZ = Math.max(-bounds, Math.min(bounds, nextPos.z));
-  const wasClampedX = (clampedX !== nextPos.x);
-  const wasClampedZ = (clampedZ !== nextPos.z);
-  nextPos.x = clampedX;
-  nextPos.z = clampedZ;
+      // Strictly clamp horizontal bounds so boids never leave scene
+      const clampedX = Math.max(-bounds, Math.min(bounds, nextPos.x));
+      const clampedZ = Math.max(-bounds, Math.min(bounds, nextPos.z));
+      const wasClampedX = (clampedX !== nextPos.x);
+      const wasClampedZ = (clampedZ !== nextPos.z);
+      nextPos.x = clampedX;
+      nextPos.z = clampedZ;
 
       // if boid is clamped to floor/ceiling, damp/reflect the vertical velocity so it doesn't
       // continuously try to push through the boundary
@@ -836,21 +816,6 @@ class MyFlock {
 
       // advance fish animation (tail, etc.)
       if (bi.fish && typeof bi.fish.update === 'function') bi.fish.update(delta);
-    }
-    const frameEnd = (typeof performance !== 'undefined') ? performance.now() : Date.now();
-    this._perfSamples.frame++;
-    this._perfSamples.neighborTime += neighborTime;
-    this._perfSamples.avoidanceTime += avoidanceTime;
-    this._perfSamples.collisionTime += collisionTime;
-    this._perfSamples.totalTime += (frameEnd - frameStart);
-    this._perfSamples.boidCount = this.boids.length;
-    if (this._perfSamples.frame % 120 === 0) {
-      const f = this._perfSamples.frame;
-      this._perfSamples.frame = 0;
-      this._perfSamples.neighborTime = 0;
-      this._perfSamples.avoidanceTime = 0;
-      this._perfSamples.collisionTime = 0;
-      this._perfSamples.totalTime = 0;
     }
   }
 }

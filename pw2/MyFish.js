@@ -24,13 +24,13 @@ class MyFish extends THREE.Object3D {
     super();
     this.type = 'MyFish';
 
-    // Geometry parameters - head much shorter, height > width
-    this.bodyLength = options.bodyLength ?? 0.15; // even shorter head
-    this.bodyWidth  = options.bodyWidth  ?? 0.15; // narrower
-    this.bodyHeight = options.bodyHeight ?? 0.25; // taller
-    this.tailLength = options.tailLength ?? 0.6;  // longer tail
-    this.tailWidth  = options.tailWidth  ?? 0.08; // narrow tail
-    this.tailHeight = options.tailHeight ?? 0.15; // tall tail
+    // Geometry parameters
+    this.bodyLength = options.bodyLength ?? 0.15;
+    this.bodyWidth  = options.bodyWidth  ?? 0.15;
+    this.bodyHeight = options.bodyHeight ?? 0.25;
+    this.tailLength = options.tailLength ?? 0.6;
+    this.tailWidth  = options.tailWidth  ?? 0.08;
+    this.tailHeight = options.tailHeight ?? 0.15;
     this.dorsalFinSize = options.dorsalFinSize ?? 0.13;
     this.bellyFinSize  = options.bellyFinSize  ?? 0.09;
 

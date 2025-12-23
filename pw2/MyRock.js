@@ -26,7 +26,7 @@ class MyRock extends THREE.Object3D {
             const y = posArray[i + 1];
             const z = posArray[i + 2];
             // Add organic roughness using hash-based noise
-            const noise = this._perlinLike(x * 2, y * 2, z * 2, 0) * 0.15;
+            const noise = this._perlinLike(x * 2, y * 2, 0) * 0.15;
             posArray[i] += noise * size;
             posArray[i + 1] += noise * size;
             posArray[i + 2] += noise * size;
@@ -97,9 +97,9 @@ class MyRock extends THREE.Object3D {
             // Multi-scale noise matching the shader (scales: 2.0, 5.0, 10.0)
             // Scale down for texture space
             const scale = 0.02; // adjust to match shader frequency
-            const n1 = this._perlinLike(x * scale * 2.0, y * scale * 2.0, 0, 0);
-            const n2 = this._perlinLike(x * scale * 5.0, y * scale * 5.0, 1, 0);
-            const n3 = this._perlinLike(x * scale * 10.0, y * scale * 10.0, 2, 0);
+            const n1 = this._perlinLike(x * scale * 2.0, y * scale * 2.0, 0);
+            const n2 = this._perlinLike(x * scale * 5.0, y * scale * 5.0, 0);
+            const n3 = this._perlinLike(x * scale * 10.0, y * scale * 10.0, 0);
             
             // Combine with same weights as shader: 0.5, 0.3, 0.2
             const rockyNoise = n1 * 0.5 + n2 * 0.3 + n3 * 0.2;
@@ -148,8 +148,8 @@ class MyRock extends THREE.Object3D {
             const y = Math.floor(i / width);
 
             // Higher frequency noise for fine rocky surface detail
-            const n1 = this._perlinLike(x * 0.03, y * 0.03, 2, 0);
-            const n2 = this._perlinLike(x * 0.08, y * 0.08, 3, 0);
+            const n1 = this._perlinLike(x * 0.03, y * 0.03, 0);
+            const n2 = this._perlinLike(x * 0.08, y * 0.08, 0);
             const bump = (n1 * 0.5 + n2 * 0.5) * 0.5;
 
             // Center around 0.5 (neutral grey = no bump)
@@ -170,18 +170,15 @@ class MyRock extends THREE.Object3D {
     }
 
     // Simple hash-based Perlin-like noise
-    _perlinLike(x, y, z, seed) {
+    _perlinLike(x, y, seed) {
         const xi = Math.floor(x) + seed * 73;
         const yi = Math.floor(y) + seed * 97;
-        const zi = Math.floor(z) + seed * 113;
         const xf = x - Math.floor(x);
         const yf = y - Math.floor(y);
 
         // 2D hash for simplicity (ignore z for now)
         const n00 = Math.sin(xi * 12.9898 + yi * 78.233) * 43758.5453;
         const n10 = Math.sin((xi + 1) * 12.9898 + yi * 78.233) * 43758.5453;
-        const n01 = Math.sin(xi * 12.9898 + (yi + 1) * 78.233) * 43758.5453;
-        const n11 = Math.sin((xi + 1) * 12.9898 + (yi + 1) * 78.233) * 43758.5453;
 
         const u = xf * xf * (3 - 2 * xf);
         const v = yf * yf * (3 - 2 * yf);

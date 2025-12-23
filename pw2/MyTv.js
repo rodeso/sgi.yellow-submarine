@@ -399,8 +399,6 @@ class MyTv extends THREE.Object3D {
         this.internalLight = new THREE.PointLight(0x88ffaa, 0.8, 1.5, 2);
         this.internalLight.position.set(0, 0.55, 0.1);
         this.add(this.internalLight);
-
-        // Optional: add a subtle spotlight pointing forward from screen
         this.screenGlow = new THREE.SpotLight(0xaaffcc, 0.5, 2, Math.PI / 4, 0.5, 1);
         this.screenGlow.position.set(0, 0.55, 0.25);
         this.screenGlow.target.position.set(0, 0.55, 1);
@@ -449,22 +447,6 @@ class MyTv extends THREE.Object3D {
             this.screenMaterial.emissiveIntensity = on ? 0.5 : 0;
             this.screenMaterial.needsUpdate = true;
         }
-    }
-
-    /**
-     * Get the screen mesh for direct texture manipulation
-     * @returns {THREE.Mesh}
-     */
-    getScreenMesh() {
-        return this.screen;
-    }
-
-    /**
-     * Animate antennas (subtle wobble)
-     * @param {number} delta - Time delta
-     */
-    update(delta) {
-        // Animation disabled because antennas are now merged into the static body mesh
     }
 }
 

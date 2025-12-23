@@ -32,8 +32,7 @@ class MyWaterCeiling {
         // Main deep color (from options or default)
         mat.uniforms.color.value = this.color;
         
-        // NEW: Lighter color for wave tips (Cyan/White mix)
-        // This creates the contrast that makes the waves visible
+        // Create the contrast that makes the waves visible
         mat.uniforms.colorShallow.value = new THREE.Color(0xaaddff); 
 
         mat.uniforms.opacity.value = this.opacity;

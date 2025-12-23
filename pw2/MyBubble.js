@@ -2,11 +2,6 @@ import * as THREE from 'three';
 
 /**
  * MyBubble: a small, slightly refractive/transparent sphere that rises and wobbles like an air bubble.
- * Usage:
- *   const bubble = new MyBubble({ radius: 0.06, speed: 0.8, envMap: yourEnvMap });
- *   bubble.position.set(x,y,z);
- *   scene.add(bubble);
- *   // in your animation loop: bubble.update(delta);
  */
 class MyBubble extends THREE.Object3D {
   /**
@@ -15,7 +10,7 @@ class MyBubble extends THREE.Object3D {
    *  - speed: rise speed units/sec (default 0.6)
    *  - wobble: lateral wobble amplitude (default 0.03)
    *  - envMap: optional environment map texture for reflections
-   *  - maxY: y position where bubble is considered finished (default 6)
+   *  - maxY: y position where bubble is considered finished (default 12)
    */
   constructor(options = {}) {
     super();
@@ -23,7 +18,7 @@ class MyBubble extends THREE.Object3D {
     this.radius = options.radius || 0.05;
     this.speed = options.speed || 0.5;
     this.wobble = options.wobble || 0.1;
-    this.maxY = options.maxY || 5;
+    this.maxY = (typeof options.maxY === 'number') ? options.maxY : 12;
     this.envMap = options.envMap || null;
     this.basePos = options.basePos || new THREE.Vector3(0, 0, 0);
 
@@ -129,9 +124,9 @@ class MyBubble extends THREE.Object3D {
 
     // check finished
     if (y >= this.maxY) {
-      this.reset(new THREE.Vector3(this.basePos.x, 0, this.basePos.z)); // optional: reset below scene
-      // optional: remove from parent immediately
-      //if (this.parent) this.parent.remove(this);
+      this.alive = false;
+      // caller (e.g. MyContents) is responsible for removing dead bubbles
+      // from the scene / bubbles array when alive === false.
     }
   }
 }

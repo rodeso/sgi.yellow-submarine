@@ -68,8 +68,6 @@ export class MyCoral extends THREE.Group {
         const uniforms = THREE.UniformsUtils.clone(CoralShader.uniforms);
         if (this.palette && Array.isArray(this.palette) && this.palette.length > 0) {
         uniforms.uColors.value = this.palette.map(c => new THREE.Vector3(c.r, c.g, c.b));}
-    
-
 
         uniforms.uSeed.value = Math.random() * 100.0;
         uniforms.uScale.value = 4.0; // Control noise frequency
@@ -216,12 +214,6 @@ export class MyCoral extends THREE.Group {
                 }
 
                 case 'X': {
-                    // not used
-                    // treat as potential leaf/tip
-                    // leafCandidates.push({
-                    //     position: turtle.position.clone(),
-                    //     quaternion: turtle.quaternion.clone()
-                    // });
                     break;
                 }
 
@@ -470,30 +462,11 @@ export class MyCoral extends THREE.Group {
         return group;
     }
 
-    // Optional helpers
-    getStatistics() {
-        const branches = this.children.find(c => c.name === 'branches');
-        const leaves = this.children.find(c => c.name === 'leaves');
-        let s = '';
-        if (branches) s += `Branches: ${branches.count ?? 0}\n`;
-        if (leaves) s += `Leaves: ${leaves.count ?? 0}\n`;
-        return s;
-    }
-
-    applyShading(style) {
-        const wire = style === 'wireframe';
-        this.traverse(obj => {
-            if (obj.isMesh && obj.material && 'wireframe' in obj.material) {
-                obj.material.wireframe = wire;
-            }
-        });
-    }
-
-    editCoral(angle, axis = new THREE.Vector3(0, 0, 1)) {
+    rotateCoral(angle, axis = new THREE.Vector3(0, 0, 1)) {
         if (typeof angle !== 'number') return;
 
         // Ensure coral pivots around its base: this group's origin should be at base.       
-        // // Set local rotation (overwrites per-frame lever angle).
+        // Set local rotation (overwrites per-frame lever angle).
         // Use axis-aligned rotation mapped to Euler if axis is canonical Z (common case).
         const ax = axis.clone().normalize();
         // For common case (Z axis), set rotation.z directly for simplicity & performance
@@ -520,11 +493,8 @@ export class MyCoral extends THREE.Group {
         if (!this.app || !this.app.timePaused) {
             this._age += delta;
 
-            const baseX = this.position.x;
-            const baseZ = this.position.z;
-
             const swayAngle = Math.sin(this._age * 0.5) * 0.05; // radians
-            this.editCoral(swayAngle); // slow rotation
+            this.rotateCoral(swayAngle); // slow rotation
 
             if (this.app && this.app.camera && this.lod) {
                 this.lod.update(this.app.camera);

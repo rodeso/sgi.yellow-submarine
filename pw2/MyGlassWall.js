@@ -13,8 +13,7 @@ export default class MyGlassWall extends THREE.Object3D {
         const opacity = options.opacity !== undefined ? options.opacity : 0.25;
 
         const geo = new THREE.BoxGeometry(width, height, thickness);
-        // Use a cheaper standard material for glass to avoid heavy Physical shaders.
-        // Physical materials with transmission are expensive; MeshStandardMaterial is much cheaper.
+        // Use MeshStandardMaterial for glass to avoid heavy Physical shaders.
         const mat = new THREE.MeshStandardMaterial({
             color: color,
             transparent: true,
@@ -22,12 +21,11 @@ export default class MyGlassWall extends THREE.Object3D {
             roughness: 0.15,
             metalness: 0.0,
             side: THREE.DoubleSide,
-            // Do not write depth so the glass doesn't create sorting artifacts but keep depthTest
+            // Do not write depth so the glass doesn't create sorting artifacts
             depthWrite: false
         });
 
         this.mesh = new THREE.Mesh(geo, mat);
-        // glass should not cast shadows and receiving shadows on a transparent surface is expensive
         this.mesh.castShadow = false;
         this.mesh.receiveShadow = false;
         this.add(this.mesh);

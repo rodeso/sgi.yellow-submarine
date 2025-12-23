@@ -206,10 +206,6 @@ class MySubmarine extends THREE.Object3D {
             rightWindow1, rightWindow2, rightWindow3
         ];
 
-        // internal video screens placed behind windows
-        this.videoScreens = [];
-        this._createVideoScreens();
-
         // Add fins
         const finVertices = new Float32Array([
             0.0, -0.6, -0.8,   // bottom point
@@ -242,18 +238,17 @@ class MySubmarine extends THREE.Object3D {
 
     this.add(this.finH);
 
+    // Create camera mount point at the tip of the periscope glass
+    this.cameraMount = new THREE.Object3D();
+    this.cameraMount.position.set(0.4, 0, 0); // positioned at periscope glass tip
+    this.periscopeGroup.add(this.cameraMount); // attach to periscope group so it rotates with it
 
-        // Create camera mount point at the tip of the periscope glass
-        this.cameraMount = new THREE.Object3D();
-        this.cameraMount.position.set(0.4, 0, 0); // positioned at periscope glass tip
-        this.periscopeGroup.add(this.cameraMount); // attach to periscope group so it rotates with it
-
-        // Initialize position
-        this.position.set(options.x || 0, options.y || 2, options.z || 0);
-        // Shield state
-        this._shieldEnabled = false;
-        this._shieldTime = 0;
-        this._createShieldProxy();
+    // Initialize position
+    this.position.set(options.x || 0, options.y || 2, options.z || 0);
+    // Shield state
+    this._shieldEnabled = false;
+    this._shieldTime = 0;
+    this._createShieldProxy();
     }
 
     /**
@@ -461,42 +456,6 @@ class MySubmarine extends THREE.Object3D {
         // Apply periscope rotations and position
         this.periscopeGroup.rotation.y = this.periscopeRotationY;
         this.periscopeGroup.position.y = this.bodyRadius + this.periscopeYOffset;
-    }
-
-    // expose window meshes so caller can apply video textures
-    getWindowMeshes() {
-        return Array.isArray(this.windows) ? this.windows : [];
-    }
-
-    // create ring of video screens just inside the hull, aligned with windows
-    _createVideoScreens() {
-        const screenGeom = new THREE.PlaneGeometry(0.3, 0.2);
-        const radius = this.bodyRadius - 0.08; // slightly inside the hull
-        const angles = [0, Math.PI / 3, -Math.PI / 3, Math.PI, 2 * Math.PI / 3, -2 * Math.PI / 3];
-        angles.forEach((a) => {
-            const x = Math.cos(a) * radius;
-            const z = Math.sin(a) * radius;
-            const mat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.DoubleSide });
-            const screen = new THREE.Mesh(screenGeom, mat);
-            screen.position.set(x, 0, z);
-            screen.lookAt(new THREE.Vector3(x, 0, z).multiplyScalar(2));
-            this.add(screen);
-            this.videoScreens.push(screen);
-        });
-    }
-
-    // assign a shared video texture to all internal screens
-    setVideoTexture(tex) {
-        if (!tex || !Array.isArray(this.videoScreens)) return;
-        this.videoScreens.forEach((screen) => {
-            if (screen && screen.material) {
-                screen.material.map = tex;
-                screen.material.color.set(0xffffff);
-                screen.material.transparent = true;
-                screen.material.opacity = 1.0;
-                screen.material.needsUpdate = true;
-            }
-        });
     }
 }
 

@@ -31,20 +31,40 @@ class MyGuiInterface  {
      * Initialize the gui interface
      */
     init() {
-        
-        const data = {  
-            'diffuse color': this.contents.diffusePlaneColor,
-            'specular color': this.contents.specularPlaneColor,
-        };
-
         // General folder
         const generalFolder = this.datgui.addFolder('General'); 
         generalFolder.add(this.contents, 'wireframe').onChange((value) => { 
             this.contents.updateWireframe(value) 
         }).name("Wireframe On/Off");
         generalFolder.add(this.app, 'timePaused').name('Pause Time');
-        
         generalFolder.open();
+
+        const tvFolder = this.datgui.addFolder('TV Control');
+        const tvGui = {
+            tvColor: '#aaffcc',
+            tvIntensity: 0.5,
+            tvOn: true,
+        };
+
+        tvFolder.add(tvGui, 'tvOn').name('TV Power On/Off').onChange((value) => {
+            if (this.contents && this.contents.tv && typeof this.contents.tv.setPower === 'function') {
+                this.contents.tv.setPower(value); // true = on, false = off
+                this.contents.tv2.setPower(value);
+            }
+        });
+        tvFolder.add(tvGui, 'tvIntensity', 0, 1).name('TV Light Intensity').onChange((value) => {
+            if (this.contents && this.contents.tv && typeof this.contents.tv.setLightIntensity === 'function') {
+                this.contents.tv.setLightIntensity(value);
+                this.contents.tv2.setLightIntensity(value);
+            }
+        });
+        tvFolder.addColor(tvGui, 'tvColor').name('TV Light Color').onChange((value) => {
+            if (this.contents && this.contents.tv && typeof this.contents.tv.setLightColor === 'function') {
+                this.contents.tv.setLightColor(value);
+                this.contents.tv2.setLightColor(value);
+            }
+        });
+        tvFolder.close();
 
         const seafloorFolder = this.datgui.addFolder('Seafloor');
         const seafloorGui = {

@@ -11,7 +11,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PeriscopePass } from './postprocessing/PeriscopePass.js';
 import { TextOverlayPass } from './postprocessing/TextOverlayPass.js';
 import { PeriscopeTextures } from './PeriscopeTextures.js';
-import { TextRenderer } from './TextRenderer.js';
+import { TextRenderer } from './postprocessing/TextRenderer.js';
 
 /**
  * This class contains the application object
