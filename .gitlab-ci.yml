@@ -1,5 +1,8 @@
 image: alpine:latest
 create-pages:
+  script:
+    - mkdir -p public
+    - cp -r pw2/* public/
   pages:
     # The folder that contains the files to be exposed at the Page URL
     publish: public
