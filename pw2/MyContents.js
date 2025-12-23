@@ -448,6 +448,8 @@ class MyContents  {
         if (typeof backGlass !== 'undefined' && backGlass) staticRoots.push(backGlass);
         if (typeof frontWall !== 'undefined' && frontWall) staticRoots.push(frontWall);
 
+        // Include water ceiling so the merged collider contains the top surface
+        if (this.waterCeiling && this.waterCeiling.mesh) staticRoots.push(this.waterCeiling.mesh);
         // Ensure world matrices for roots are up-to-date
         staticRoots.forEach(r => r.updateMatrixWorld(true));
 
