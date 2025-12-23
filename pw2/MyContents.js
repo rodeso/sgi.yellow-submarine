@@ -556,6 +556,32 @@ class MyContents  {
         });
     }
 
+    updateCoralCount(newCount) {
+        const currentCount = this.coralPool.length;
+        if (newCount > currentCount) {
+            for (let i = 0; i < newCount - currentCount; ++i) this.spawnRandomCoral();
+        } else if (newCount < currentCount) {
+            const toRemove = currentCount - newCount;
+            for (let i = 0; i < toRemove; ++i) {
+                if (this.coralPool.length > 0) {
+                    const coral = this.coralPool.pop();
+                    if (coral.parent) coral.parent.remove(coral);
+                }
+            }
+        }
+        this.maxCorals = newCount;
+    }
+
+    updateCoralSize(scale) {
+        // Scale direct children of coralsGroup (individual coral objects)
+        if (!this.coralsGroup) return;
+        this.coralsGroup.traverse((obj) => {
+            if (obj !== this.coralsGroup && obj.parent === this.coralsGroup) {
+                obj.scale.setScalar(scale);
+            }
+        });
+    }
+
     spawnRandomCoral() {
         const cx = (Math.random() * 2 - 1) * 9.5;
         const cz = (Math.random() * 2 - 1) * 9.5;

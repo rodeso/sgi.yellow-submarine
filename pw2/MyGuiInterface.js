@@ -533,6 +533,36 @@ class MyGuiInterface  {
         rocksFolder.add(rocksGui, 'count', 0, 100, 1).name('Rock Count').onChange(rocksGui.updateCount);
         rocksFolder.close();
 
+        // Corals folder (mirrors Rocks controls)
+        const coralsFolder = this.datgui.addFolder('Corals');
+        const coralsGui = {
+            scale: 1.0,
+            count: (this.contents && this.contents.maxCorals) ? this.contents.maxCorals : 50,
+            updateScale: () => {
+                if (this.contents && typeof this.contents.updateCoralSize === 'function') {
+                    this.contents.updateCoralSize(coralsGui.scale);
+                } else {
+                    // Fallback: scale direct children
+                    if (this.contents && this.contents.coralsGroup) {
+                        this.contents.coralsGroup.traverse((obj) => {
+                            if (obj !== this.contents.coralsGroup && obj.parent === this.contents.coralsGroup) {
+                                obj.scale.setScalar(coralsGui.scale);
+                            }
+                        });
+                    }
+                }
+            },
+            updateCount: () => {
+                if (this.contents && typeof this.contents.updateCoralCount === 'function') {
+                    this.contents.updateCoralCount(coralsGui.count);
+                }
+            }
+        };
+
+        coralsFolder.add(coralsGui, 'scale', 0.1, 4.0, 0.1).name('Coral Size').onChange(coralsGui.updateScale);
+        coralsFolder.add(coralsGui, 'count', 0, 200, 1).name('Coral Count').onChange(coralsGui.updateCount);
+        coralsFolder.close();
+
         // Submarine Shield Folder
         const shieldFolder = this.datgui.addFolder('Submarine Shield');
         const shieldParams = {
