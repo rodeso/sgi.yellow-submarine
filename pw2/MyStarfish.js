@@ -74,7 +74,7 @@ class MyStarfish extends THREE.Mesh {
     
     geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
 
-    // Create material with coral texture - using MeshBasicMaterial for static appearance
+    // Create material with coral texture - using MeshBasicMaterial
     // Random color tint for variety
     const hue = Math.random(); // 0-1 for full color spectrum
     const saturation = 0.3 + Math.random() * 0.4; // 0.3-0.7
@@ -100,9 +100,6 @@ class MyStarfish extends THREE.Mesh {
     this.userData = this.userData || {};
     this.userData.arms = arms;
     this.userData.radius = outerRadius;
-
-    // small wobble animation state
-    this._age = 0;
   }
 
   update(delta) {

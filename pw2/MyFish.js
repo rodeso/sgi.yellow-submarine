@@ -549,7 +549,7 @@ class MyFish extends THREE.Object3D {
       if (this._fullMesh && this._fullMesh.isSkinnedMesh) {
         const skeleton = this._fullMesh.skeleton;
         if (skeleton && skeleton.bones && skeleton.bones.length > 1) {
-          // traveling wave parameters
+          // traveling wave parameters 
           const freq = 4.5 * this.speed;
           const baseAmp = 0.6 * this.speed; // base amplitude
           const phaseOffset = 0.9; // phase offset per bone so wave moves backward
