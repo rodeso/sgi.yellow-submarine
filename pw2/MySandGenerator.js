@@ -13,7 +13,7 @@ export class MySandGenerator {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
 
-    // Base sand color (user requested warm sand)
+    // Base sand color
     // RGB: 164,146,74 -> #a4924a
     ctx.fillStyle = '#a4924a';
         ctx.fillRect(0, 0, width, height);

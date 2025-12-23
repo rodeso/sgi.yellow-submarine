@@ -301,7 +301,7 @@ class MyContents  {
         const extendDown = 1.0;
         const wallPosY = (wallHeight / 2) - extendDown;
 
-        // -X wall (left) -- oriented along Z (white walls as requested)
+        // -X wall (left) -- oriented along Z
         const leftWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0xffffff });
         leftWall.setPosition(-half - wallThickness / 2, wallPosY, 0);
         this.app.scene.add(leftWall);
