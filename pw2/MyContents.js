@@ -488,6 +488,19 @@ class MyContents  {
             // Ensure world matrices for roots are up-to-date
             staticRoots.forEach(r => r.updateMatrixWorld(true));
 
+            // Temporarily force all meshes visible so StaticGeometryGenerator
+            // (which uses traverseVisible) includes LOD children and other
+            // potentially-hidden meshes. Restore visibility afterwards.
+            const savedVis = [];
+            staticRoots.forEach(root => {
+                root.traverse(obj => {
+                    if (obj) {
+                        savedVis.push({ obj: obj, visible: obj.visible });
+                        obj.visible = true;
+                    }
+                });
+            });
+
             const staticGenerator = new StaticGeometryGenerator(staticRoots);
             staticGenerator.attributes = ['position'];
             const mergedGeometry = staticGenerator.generate();
@@ -525,6 +538,12 @@ class MyContents  {
                     if (helper.visible) this.app.scene.add(helper);
                 } catch (e) {}
             }
+            // restore saved visibility
+            try {
+                for (const s of savedVis) {
+                    if (s && s.obj) s.obj.visible = s.visible;
+                }
+            } catch (e) {}
         } catch (e) {
             console.warn('rebuildLevelCollider error:', e);
         }
