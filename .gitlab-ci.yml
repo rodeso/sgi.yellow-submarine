@@ -3,6 +3,8 @@ create-pages:
   script:
     - mkdir -p public
     - cp -r pw2/* public/
+  tags:
+    - pages
   pages:
     # The folder that contains the files to be exposed at the Page URL
     publish: public
