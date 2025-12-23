@@ -51,7 +51,6 @@ export class MyCollisionManager {
     const worldStart = this.tempVec.clone().addScaledVector(localX, -halfHeight);
     const worldEnd = this.tempVec.clone().addScaledVector(localX, halfHeight);
 
-        // (debug capsule visualization removed)
 
         // 2. Transform Capsule Segment to Mesh Local Space
         this.inverseMatrix.copy(mesh.matrixWorld).invert();

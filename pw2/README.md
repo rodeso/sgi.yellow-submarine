@@ -11,7 +11,7 @@
 ## Project Information
 
 ### Scene Overview
-This project presents an interactive underwater aquarium / marine ecosystem featuring a rich collection of animated elements including fish schools, corals, rocks, starfish, terrain, particles, and a user-controlled submarine. The implementation demonstrates advanced computer graphics techniques including procedural generation, animation systems, collision detection, custom shaders, and performance optimizations.
+This project presents an interactive underwater aquarium / marine ecosystem featuring a rich collection of animated elements including fish flocks, corals, rocks, starfish, terrain, particles, and a user-controlled submarine. The implementation demonstrates advanced computer graphics techniques including procedural generation, animation systems, collision detection, custom shaders, and performance optimizations.
 
 **Entry point:** [index.html](index.html)
 
@@ -34,11 +34,11 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 ### BufferGeometry, LOD, L-Systems
 
 #### Implementation
-- **Custom Fish Geometry:** Replaced placeholder geometry with custom BufferGeometry defining vertices and triangle connectivity. Parameterized constructor allows variation in body proportions, fin sizes, and colors. Added dorsal and belly fins as sub-objects for animation.
+- **Custom Fish Geometry:** Geometry with custom BufferGeometry defining vertices and triangle connectivity. Parameterized constructor allows variation in body proportions, fin sizes, and colors. Added dorsal and belly fins as sub-objects for animation.
 - **Stochastic L-Systems:** Implemented L-Systems with probabilities to generate varied coral structures. Each coral has 5-10 complexity levels with recursive branching.
 - **Level of Detail (LOD):** Implemented distance-based LOD for both fish and corals:
   - Corals: Three LOD levels (High <10m, Mid 10-15m, Low >15m)
-  - Mid-level LOD uses instanced mesh merging to reduce draw calls
+  - High (close) and Mid LODs use instanced meshes (`THREE.InstancedMesh`) to merge coral branches/leaves and reduce draw calls; Low LOD uses a simple low-poly cylinder
   - Fish: Distance-based geometry simplification
 - **Scene Graph Improvements:** Refined parent/child relationships for efficient hierarchy management and updates.
 
@@ -51,7 +51,7 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 #### Implementation
 - **Fish Skeletal Animation:** Implemented simple skeleton system with 2-3 bone segments forming the fish spine. Each vertex has associated weights for bone influence, enabling realistic body bending.
 - **Bone Animation:** Periodic left-right movement of front and back joints creates swimming motion with body deformation.
-- **Keyframe Animation:** Created animation system accepting position sequences and timing information. Applied to individual fish for path-following behavior with automatic orientation updates.
+- **Keyframe Animation:** Leader fish follows a predefined circular path using keyframe interpolation for smooth movement.
 - **Coral Swaying:** Implemented gentle swaying animation for corals using vertex shader displacement based on sine wave functions.
 - **Animation Timing:** Integrated with main update loop using delta time for frame-rate independent animation.
 
@@ -74,6 +74,7 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
   - **Rule 3 - Cohesion:** Fish move toward the center of local flockmates
   - **Avoidance Rule:** Fish detect and evade dangerous entities (submarine, obstacles)
   - Flock consists of individual fish with local neighbor calculations
+  - **Follow Leader** fish compute a weight towards the Leader fish (Bigger fishes).
   
 - **UI Controls:** Added GUI controls for flocking parameters (separation distance, alignment weight, cohesion weight, avoidance strength) and camera view selection.
 
@@ -92,15 +93,12 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 - **Acceleration Toggle:** GUI control switches between BVH-accelerated and brute-force implementations for performance comparison.
 
 - **Proximity Queries:** BVH accelerates flocking neighbor identification:
-  - Each fish queries nearby entities (other fish, obstacles, submarine) efficiently
-  - Spatial queries replace exhaustive iteration through all scene objects
+  - Each flock builds a lightweight per-flock BVH (each boid represented as a tiny triangle) and issues localized shapecast/closest-point queries to collect nearby boids and nearby obstacles/submarine
+  - This replaces O(n^2) neighbor checks with fast spatial queries limited to nearby BVH nodes, greatly reducing per-frame cost
+  - Perception radius can be adjusted via GUI
   
-- **Intersection Queries (Picking):** Mouse-based object selection using BVH-accelerated raycasting:
-  - Click to select entities (submarine, corals, rocks, fish)
-  - Selected entity highlighted via material modification
-  - Previous selection automatically deselected
   
-- **Collision Detection:** Real-time submarine collision with terrain and obstacles using BVH shapecast with penetration resolution and surface normal calculations.
+- **Collision Detection:** BVH-accelerated submarine collisions using a merged static collider (built via `StaticGeometryGenerator`) and a capsule-shaped submarine approximation. Collisions are resolved with BVH shapecast (penetration correction and velocity adjustment). A wireframe collider and `MeshBVHHelper` are available for debugging.
 
 *![Screenshot: BVH visualization and collision detection](screenshots/4.png)*
 
@@ -111,8 +109,8 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 #### Implementation
 - **Texture Application:** Applied textures to multiple objects:
   - Seafloor: Sand albedo, normal, displacement maps
-  - Corals: Custom coral texture with proper UV mapping
-  - Fish: Scale texture pattern
+  - Corals: Uses a shader material with Perlin noise for color variation using fragment shader and distortion in vertex shader
+  - Fish: Scale texture with Perlin noise pattern in fragment shader for color variation
   - Submarine: Hull texturing
   - Starfish: Coral texture reused
   
@@ -126,11 +124,13 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 
 - **Video Texture:** Implemented looping video playback (sea.mp4) on two retro diving-helmet TV objects using THREE.VideoTexture with proper color space handling (SRGB).
 
-- **Perlin Noise Shader:** Created GLSL shader generating Perlin noise applied to corals for natural, non-repeating color variation and subtle distortion effects.
+- **Perlin Noise Shader:** Created GLSL shader generating Perlin noise applied to corals and fish for natural, non-repeating color variation and subtle distortion effects.
 
 - **Texture Optimization:** All textures sized appropriately (128×128 to 1024×1024) with texture caching system to prevent duplicate GPU uploads.
 
 *![Screenshot: Advanced texturing on corals](screenshots/5.png)*
+
+*![Screenshot: Unique fish textures with Perlin noise](screenshots/5b.png)*
 
 ---
 
@@ -208,7 +208,6 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
   - Lateral wobble using noise for realism
   - Particles fade at surface or lifetime end
   - Custom vertex/fragment shaders for efficient rendering
-  - Submarine rises upon vent interaction
   
 - **Sand Puff Interaction:** Click-spawned localized sand particle system:
   - User clicks seafloor to spawn sand puff
@@ -216,12 +215,6 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
   - Parabolic trajectory simulation (gravity)
   - Particles fall back to seabed with fadeout
   - Multiple puffs supported (max 12 concurrent)
-  
-- **Bubble LOD:** Distance-based particle count reduction:
-  - Threshold: 15m from camera
-  - Switches to low-detail mode (fewer particles) when far
-  - GUI label shows LOD status (ON/OFF)
-  - Maintains visual quality while optimizing performance
 
 *![Screenshot: Particle systems (marine snow, vent, sand puffs)](screenshots/8.png)*
 
@@ -231,37 +224,35 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 
 #### Office Environment Setting
 As a final enhancement, the underwater scene was integrated into an office environment context:
-- Water ceiling effect added above tank
 - Glass walls and enclosure geometry
 - Maintains aquarium aesthetic while adding environmental context
+- Skysphere with office
 
-#### Performance Optimizations
-- **Instanced Rendering:** Coral branches merged into InstancedMesh groups reducing draw calls significantly
-- **Texture Caching:** Single-load system prevents duplicate GPU texture uploads
-- **Throttled Updates:** Caustics and expensive computations limited to fixed intervals (120ms for caustics)
-- **Conditional Rendering:** Debug visualizations (BVH helpers, collision spheres) only rendered when enabled
-- **LOD System:** Automatic detail reduction maintains high framerates
+![Screenshot: Aquarium in office environment](screenshots/9.png)
+
+#### Thermal Vents Interaction
+When the submarine passes on top of thermal vents it is elevated to the top of the vent to simulate the effect of rising hot water currents.
+
+#### Water shader
+To make the scene more realistic, a water shader was implemented on top of the aquarium with waves and light refraction effects.
+
+*![Screenshot: Aquarium with water shader](screenshots/10.png)*
+
+#### Bubble Trails
+Bubble trails were added to the submarine's movement to enhance the underwater effect. Bubbles are emitted from the rear of the submarine as it moves, simulating air release.
+- It uses a vertex and fragment shader to create a bubble-like appearance, computed from the initial velocity vector of the submarine.
+
+*![Screenshot: Submarine bubble trails](screenshots/11.png)*
 
 #### GUI Controls
 Comprehensive lil-gui interface providing control over:
 - Camera selection and animation pause/resume
-- Object counts (rocks: 150, corals: 60, starfish: 15, fish: 200)
+- Object counts rocks and corals)
 - Lighting parameters (ambient/directional/submarine lights)
 - Material properties (wireframe mode, colors)
+- Flocking counters and behavior weights
 - LOD enable/disable and visualization
 - BVH acceleration toggle and helper display
 - Collision visualization
 - Post-processing effects (DOF, shield, periscope)
 - Particle system controls
-
-#### Code Quality
-- **Modular Architecture:** Each component in dedicated class file (MySubmarine, MyFlock, MyCoral, MyRock, MyVent, MyStarfish, etc.)
-- **Clear Separation of Concerns:** Rendering, physics, animation, input handling isolated
-- **Performance Monitoring:** Frame timing breakdown per system with configurable logging intervals
-- **Reusable Systems:** Texture loader, BVH builder, collision manager designed for reuse
-- **Comprehensive Comments:** Detailed inline documentation explaining implementation choices
-
----
-## Issues/Problems
-
-- (items describing unimplemented features, bugs, problems, etc.)
