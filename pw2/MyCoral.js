@@ -1,5 +1,6 @@
 // MyCoral.js
 import * as THREE from 'three';
+import { CoralShader } from './shaders/CoralShader.js';
 
 export class MyCoral extends THREE.Group {
     /**
@@ -32,11 +33,70 @@ export class MyCoral extends THREE.Group {
         this.userData.complexity = complexity;
         this.userData.color = color;
 
+        // Generate and store palette for shader use (avoid undefined uniform)
+        try {
+            this.palette = this._generatePalette(color);
+        } catch (e) {
+            this.palette = [new THREE.Color(0xff8866), new THREE.Color(0xff8866), new THREE.Color(0xff8866), new THREE.Color(0xff8866), new THREE.Color(0xff8866)];
+        }
+
         this.lod = new THREE.LOD();
         this.lod.addLevel(this.buildCoralMesh(complexity,size, color), 0);
         this.lod.addLevel(this.buildCoralMesh(Math.max(complexity-2, 2),size, color), 10);
         this.lod.addLevel(this.buildCylinderMesh(size, color), 15)
         this.add(this.lod);
+    }
+
+    // Helper: Create 5 shades based on input hex for the shader to mix
+    _generatePalette(hexColor) {
+        const base = new THREE.Color(hexColor);
+        const hsl = {};
+        base.getHSL(hsl);
+
+        // Create variations: Highlights, Base, Shadows, Hue-shifts
+        const c1 = new THREE.Color().setHSL(hsl.h, hsl.s, Math.min(1.0, hsl.l + 0.2)); // Highlight
+        const c2 = new THREE.Color().setHSL(hsl.h, hsl.s, hsl.l); // Base
+        const c3 = new THREE.Color().setHSL((hsl.h + 0.05) % 1.0, hsl.s, hsl.l); // Hue Shift
+        const c4 = new THREE.Color().setHSL(hsl.h, hsl.s, Math.max(0.0, hsl.l - 0.2)); // Darker
+        const c5 = new THREE.Color().setHSL(hsl.h, hsl.s * 0.5, hsl.l * 0.5); // Desaturated Shadow
+
+        return [c1, c2, c3, c4, c5];
+    }
+
+    _createShaderMaterial() {
+        // Clone uniforms so each coral has independent properties if needed
+        const uniforms = THREE.UniformsUtils.clone(CoralShader.uniforms);
+        if (this.palette && Array.isArray(this.palette) && this.palette.length > 0) {
+        uniforms.uColors.value = this.palette.map(c => new THREE.Vector3(c.r, c.g, c.b));}
+    
+
+
+        uniforms.uSeed.value = Math.random() * 100.0;
+        uniforms.uScale.value = 4.0; // Control noise frequency
+
+        // Assign texture if available
+        if (this.userData && this.userData.texture) {
+            uniforms.uMap.value = this.userData.texture;
+        } else {
+            // Provide a 1x1 white fallback texture to avoid sampling a null sampler
+            const data = new Uint8Array([255, 255, 255, 255]);
+            const whiteTex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
+            whiteTex.needsUpdate = true;
+            uniforms.uMap.value = whiteTex;
+        }
+
+        const material = new THREE.ShaderMaterial({
+            uniforms: uniforms,
+            vertexShader: CoralShader.vertexShader,
+            fragmentShader: CoralShader.fragmentShader,
+            side: THREE.DoubleSide,
+            vertexColors: true // Important: allows geometry.attributes.color to tint the shader
+        });
+
+        // Store reference for updates (time)
+        this._coralShaderUniforms = uniforms; 
+        
+        return material;
     }
 
     chooseNextRule(options) {
@@ -261,33 +321,6 @@ export class MyCoral extends THREE.Group {
                 normAttr.needsUpdate = true;
             }
         } catch (e) {}
-        // Initialize shared material if needed
-        if (!MyCoral._sharedBranchMat) {
-            MyCoral._sharedBranchMat = new THREE.MeshStandardMaterial({
-                color: 0xffffff, // White to allow vertex colors to tint
-                metalness: 0.1,
-                roughness: 0.8,
-                side: THREE.DoubleSide,
-                vertexColors: true
-            });
-        }
-
-        const branchMat = MyCoral._sharedBranchMat;
-
-        // if a texture was provided via options, use it as map / bump / displacement
-        // Note: This assumes all corals use the SAME texture. If they differ, we can't share the material easily.
-        if (this.userData && this.userData.texture) {
-            try {
-                if (branchMat.map !== this.userData.texture) {
-                    branchMat.map = this.userData.texture;
-                    branchMat.bumpMap = this.userData.texture;
-                    branchMat.displacementMap = this.userData.texture;
-                    branchMat.displacementScale = 0.04;
-                    branchMat.bumpScale = 0.02;
-                    branchMat.needsUpdate = true;
-                }
-            } catch (e) {}
-        }
 
         // Add vertex colors to geometry
         const colorObj = new THREE.Color(hexColor);
@@ -299,6 +332,9 @@ export class MyCoral extends THREE.Group {
             colors[i * 3 + 2] = colorObj.b;
         }
         branchGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        // Create Shader Material
+        const branchMat = this._createShaderMaterial();
 
         const branchInst = new THREE.InstancedMesh(branchGeo, branchMat, Math.max(1, branchMatrices.length));
         branchInst.name = 'branches';
@@ -399,18 +435,8 @@ export class MyCoral extends THREE.Group {
             }
         } catch (e) {}
         
-        // Initialize shared material if needed
-        if (!MyCoral._sharedCylinderMat) {
-            MyCoral._sharedCylinderMat = new THREE.MeshStandardMaterial({
-                color: 0xffffff,
-                metalness: 0.1,
-                roughness: 0.8,
-                side: THREE.DoubleSide,
-                vertexColors: true
-            });
-        }
         
-        const cylinderMat = MyCoral._sharedCylinderMat;
+        const cylinderMat = this._createShaderMaterial();
 
         if (this.userData && this.userData.texture) {
             try {
@@ -508,10 +534,6 @@ export class MyCoral extends THREE.Group {
                     this.lod.children.forEach(c => c.userData._active = (c === visible));
                 }
             }
-        }
-        // update shader time uniform if present
-        if (this._coralShaderUniforms && this._coralShaderUniforms.uTime) {
-            this._coralShaderUniforms.uTime.value += delta || 0.016;
         }
     }
 }
