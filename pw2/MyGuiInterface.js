@@ -37,6 +37,8 @@ class MyGuiInterface  {
             this.contents.updateWireframe(value) 
         }).name("Wireframe On/Off");
         generalFolder.add(this.app, 'timePaused').name('Pause Time');
+        const ventLODController = generalFolder.add(this.contents, 'ventLODStatus').name('Vent LOD').listen();
+        ventLODController.domElement.style.pointerEvents = 'none';
         generalFolder.open();
 
         const tvFolder = this.datgui.addFolder('TV Control');

@@ -47,6 +47,7 @@ class MyContents  {
         // Vent LOD settings
         this.ventLODDistance = 15.0;
         this.ventLODEnabled = true;
+        this.ventLODStatus = "ON"
 
         // Marine snow
         this.marineSnow = null;
@@ -757,8 +758,10 @@ class MyContents  {
                 const dist = ventPos.distanceTo(this.app.camera.position);
                 if (dist > this.ventLODDistance) {
                     this.hydroVent.setLOD('low');
+                    this.ventLODStatus = "ON";
                 } else {
                     this.hydroVent.setLOD('high');
+                    this.ventLODStatus = "OFF";
                 }
             }
         }
