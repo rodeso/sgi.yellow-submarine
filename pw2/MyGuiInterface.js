@@ -485,7 +485,7 @@ class MyGuiInterface  {
                 // build BVHs for scene meshes so acceleration is ready immediately
                 try { this.contents.buildAllBVHHelpers(true); } catch (e) {}
                 // also ensure flock BVH geometry is initialized
-                try { if (this.contents.flock && typeof this.contents.flock._updateBVHGeometry === 'function') this.contents.flock._updateBVHGeometry(); } catch (e) {}
+                try { if (this.contents.flock && typeof this.contents.flock._updateBVHGeometry === 'function') this.contents.flock._updateBVHGeometry(true); } catch (e) {}
             }
         });
 

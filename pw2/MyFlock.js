@@ -18,7 +18,7 @@ class MyFlock {
     this.wAlignment = options.wAlignment ?? 1.7; // less alignment
     this.wCohesion = options.wCohesion ?? 1.5; // less cohesion
     this.maxNeighbors = Math.max(1, options.maxNeighbors ?? 64);
-      this.neighborCacheTTL = Math.max(0, options.neighborCacheTTL ?? 1);
+      this.neighborCacheTTL = Math.max(0, options.neighborCacheTTL ?? 4);
 
   // Grouped spawning support
   this.groupCount = (options.groupCount !== undefined) ? options.groupCount : 6;
@@ -65,6 +65,14 @@ class MyFlock {
     };
     this._frameId = 0;
     this._neighborCache = [];
+    // reusable temporary vectors to avoid per-frame allocations
+    this._tmpVecs = [];
+    for (let i = 0; i < 10; i++) this._tmpVecs.push(new THREE.Vector3());
+    // BVH rebuild throttling
+    this._bvhRebuildInterval = options.bvhRebuildInterval ?? 4; // rebuild bounds tree every N frames
+    this._bvhLastRebuild = -Infinity;
+    // collision check throttling
+    this._collisionInterval = options.collisionInterval ?? 3; // check collisions every N frames
   // shared texture references (passed from MyContents) - used to avoid per-fish texture loads
   this.scalesTexture = options.scalesTexture || null;
     this._sharedNeighborSphere = new THREE.Sphere();
@@ -294,8 +302,9 @@ class MyFlock {
     if (boidCount > 0) this._bvhNeedsRebuild = true;
   }
 
-  // Update BVH geometry vertex positions to current boid positions and rebuild bounds tree
-  _updateBVHGeometry() {
+  // Update BVH geometry vertex positions to current boid positions.
+  // If `rebuild` is true, rebuild the boundsTree (heavy); otherwise only update positions.
+  _updateBVHGeometry(rebuild = false) {
     if (!this.bvhGeometry) this._initBVHGeometry();
     const boidCount = this.boids.length;
     const posAttr = this.bvhGeometry.getAttribute('position');
@@ -318,7 +327,8 @@ class MyFlock {
       arr[base + 8] = p.z;
     }
     posAttr.needsUpdate = true;
-    // rebuild BVH
+    if (!rebuild) return;
+    // rebuild BVH (heavy operation)
     try {
       const bvhOpts = (this.app && this.app.contents && this.app.contents.bvhOptions) ? this.app.contents.bvhOptions : undefined;
       if (this._lastBVHMode) {
@@ -326,6 +336,7 @@ class MyFlock {
       }
       this.bvhGeometry.boundsTree = new MeshBVH(this.bvhGeometry, bvhOpts);
       this._bvhNeedsRebuild = false;
+      this._bvhLastRebuild = this._frameId;
     } catch (e) {
       // ignore if build fails
     }
@@ -413,49 +424,45 @@ class MyFlock {
   update(delta) {
     if (!delta) return;
     this._frameId++;
-    const frameStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+    const now = () => (typeof performance !== 'undefined') ? performance.now() : Date.now();
+    const frameStart = now();
     let neighborTime = 0;
     let avoidanceTime = 0;
     let collisionTime = 0;
+    const T = this._tmpVecs;
     // update obstacles in contents so collision queries are fresh
     try {
       if (this.app && this.app.contents && typeof this.app.contents._updateObstacles === 'function') {
         this.app.contents._updateObstacles();
       }
     } catch (e) {}
+
     // advance leaders so their paths and animations progress
     if (this.leaders && this.leaders.length > 0) {
       for (let L of this.leaders) {
         if (!L) continue;
-        // ensure we remember the original path offset so we can restore it
         if (!L._originalPathOffset) L._originalPathOffset = (L._pathOffset ? L._pathOffset.clone() : new THREE.Vector3(0,0,0));
-        // compute avoidance offset from any avoidTargets (simple repulsion)
-        let avoidOffset = new THREE.Vector3();
+        const avoidOffset = T[0].set(0,0,0);
         if (this.avoidTargets && this.avoidTargets.length > 0) {
           for (let at of this.avoidTargets) {
             if (!at || !at.target) continue;
-            const targetPos = new THREE.Vector3();
-            // use world position of the avoid target
+            const targetPos = T[1];
             at.target.getWorldPosition(targetPos);
             const d = L.position.distanceTo(targetPos);
             const effectiveRadius = (at.radius || 2.0) + this.leaderAvoidMargin;
             if (d > 1e-4 && d < effectiveRadius) {
-              // bounded falloff so effect increases as leader gets closer to the danger
               const fall = 1 - (d / effectiveRadius);
               const weightFall = fall * fall;
               const strength = (at.weight || 1.0) * weightFall * this.leaderAvoidWeight;
-              const dir = L.position.clone().sub(targetPos).normalize();
-              // scale by effectiveRadius to produce a meaningful offset
+              const dir = T[2].copy(L.position).sub(targetPos).normalize();
               avoidOffset.add(dir.multiplyScalar(strength * effectiveRadius * 0.5));
             }
           }
         }
-  // apply avoidance offset to leader's path offset (so MyFish follows path+offset)
-  L._avoidOffset = avoidOffset;
-  L._pathOffset = L._originalPathOffset.clone().add(avoidOffset);
-  // ensure the path offset does not push the leader below the minimum Y
-  if (L._pathOffset) L._pathOffset.y = Math.max(L._pathOffset.y, this.leaderMinY);
-        // if leader is actively avoiding, temporarily boost its movement capability
+        // apply avoidance offset to leader's path offset
+        L._avoidOffset = avoidOffset.clone();
+        L._pathOffset = L._originalPathOffset.clone().add(avoidOffset);
+        if (L._pathOffset) L._pathOffset.y = Math.max(L._pathOffset.y, this.leaderMinY);
         const isAvoiding = avoidOffset.lengthSq() > 1e-6;
         if (isAvoiding) {
           if (L._originalMaxSpeed === undefined) L._originalMaxSpeed = L.maxSpeed !== undefined ? L.maxSpeed : (this.maxSpeed || 1.5);
@@ -464,56 +471,58 @@ class MyFlock {
           L.maxForce = L._originalMaxForce * this.leaderFleeSpeedFactor;
         }
         if (typeof L.update === 'function') L.update(delta);
-        // clamp leader position so it stays strictly inside scene bounds
         if (L.position) {
           const minY = this.leaderMinY;
           const maxY = this.leaderMaxY;
           const limit = Math.max(1.0, this.sceneBounds - 1.0);
-          // clamp X/Z to scene bounds and Y to allowed vertical range
           L.position.x = THREE.MathUtils.clamp(L.position.x, -limit, limit);
           L.position.z = THREE.MathUtils.clamp(L.position.z, -limit, limit);
           L.position.y = THREE.MathUtils.clamp(L.position.y, minY, maxY);
-          // if leader has velocity, nudge it inward if it was clamped
           if (L.velocity) {
             if (L.position.x === -limit && L.velocity.x < 0) L.velocity.x = Math.abs(L.velocity.x) * 0.2;
             if (L.position.x === limit && L.velocity.x > 0) L.velocity.x = -Math.abs(L.velocity.x) * 0.2;
             if (L.position.z === -limit && L.velocity.z < 0) L.velocity.z = Math.abs(L.velocity.z) * 0.2;
             if (L.position.z === limit && L.velocity.z > 0) L.velocity.z = -Math.abs(L.velocity.z) * 0.2;
-            // keep vertical velocity within bounds
             if (L.position.y === minY && L.velocity.y < 0) L.velocity.y = Math.abs(L.velocity.y) * 0.2;
             if (L.position.y === maxY && L.velocity.y > 0) L.velocity.y = -Math.abs(L.velocity.y) * 0.2;
           }
         }
-        // restore original leader movement parameters after update so normal path-following resumes
         if (isAvoiding) {
           L.maxSpeed = L._originalMaxSpeed;
           L.maxForce = L._originalMaxForce;
         }
       }
     }
+
     // spatial neighbor search - use BVH when available and enabled
     const useBVHGlobal = (this.app && this.app.contents && this.app.contents.enableBVH && this.bvhGeometry);
-    if (useBVHGlobal !== this._lastBVHMode) {
-      this._lastBVHMode = useBVHGlobal;
-    }
+    if (useBVHGlobal !== this._lastBVHMode) this._lastBVHMode = useBVHGlobal;
     if (useBVHGlobal) {
-      try { this._updateBVHGeometry(); } catch (e) {}
+      try {
+        // always update positions attribute (cheap), rebuild bounds tree only occasionally
+        this._updateBVHGeometry(false);
+        if (this._bvhNeedsRebuild || (this._frameId - this._bvhLastRebuild) >= this._bvhRebuildInterval) {
+          this._updateBVHGeometry(true);
+        }
+      } catch (e) {}
     }
+
     if (!this._neighborCache || this._neighborCache.length !== this.boids.length) {
       this._neighborCache = this.boids.map(() => ({ frame: -Infinity, data: [] }));
     }
+
     for (let i = 0; i < this.boids.length; i++) {
       const bi = this.boids[i];
       const posi = bi.fish.position;
       const vel_i = bi.vel;
 
-      let steerSeparation = new THREE.Vector3();
-      let steerAlignment = new THREE.Vector3();
-      let steerCohesion = new THREE.Vector3();
+      const steerSeparation = T[3].set(0,0,0);
+      const steerAlignment = T[4].set(0,0,0);
+      const steerCohesion = T[5].set(0,0,0);
       let total = 0;
 
       const useBVH = useBVHGlobal;
-      const neighborStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+      const neighborStart = now();
       if (useBVH) {
         const cacheEntry = this._neighborCache[i] || (this._neighborCache[i] = { frame: -Infinity, data: [] });
         if (!cacheEntry.data) cacheEntry.data = [];
@@ -528,7 +537,7 @@ class MyFlock {
           const posj = bj.fish.position;
           const d = posi.distanceTo(posj);
           if (d < this.perception && d > 0) {
-            const diff = posi.clone().sub(posj);
+            const diff = T[6].copy(posi).sub(posj);
             diff.divideScalar(d || 1);
             steerSeparation.add(diff);
             steerAlignment.add(bj.vel);
@@ -543,52 +552,43 @@ class MyFlock {
           const posj = bj.fish.position;
           const d = posi.distanceTo(posj);
           if (d < this.perception && d > 0) {
-            // separation (push away, stronger when closer)
-            const diff = posi.clone().sub(posj);
+            const diff = T[6].copy(posi).sub(posj);
             diff.divideScalar(d || 1);
             steerSeparation.add(diff);
-            // alignment (match velocity)
             steerAlignment.add(bj.vel);
-            // cohesion (move toward average position)
             steerCohesion.add(posj);
             total++;
           }
         }
-  }
-  neighborTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - neighborStart;
+      }
+      neighborTime += now() - neighborStart;
 
       // include leaders as neighbors for separation/alignment/cohesion, weighted
       if (this.leaders && this.leaders.length > 0) {
         for (let L of this.leaders) {
           if (!L) continue;
-          const lpos = L.position; // local pos in the flock group
+          const lpos = L.position;
           const dL = posi.distanceTo(lpos);
           if (dL < this.perception && dL > 0) {
-            const diffL = posi.clone().sub(lpos);
+            const diffL = T[6].copy(posi).sub(lpos);
             diffL.divideScalar(dL || 1).multiplyScalar(this.leaderNeighborWeight);
             steerSeparation.add(diffL);
-            // leaders may have velocity in their MyFish object
-            if (L.velocity) steerAlignment.add(L.velocity.clone().multiplyScalar(this.leaderNeighborWeight));
-            steerCohesion.add(lpos.clone().multiplyScalar(this.leaderNeighborWeight));
+            if (L.velocity) steerAlignment.add(T[7].copy(L.velocity).multiplyScalar(this.leaderNeighborWeight));
+            steerCohesion.add(T[8].copy(lpos).multiplyScalar(this.leaderNeighborWeight));
             total += this.leaderNeighborWeight;
           }
         }
       }
 
-  if (total > 0) {
-        // Separation
+      if (total > 0) {
         steerSeparation.divideScalar(total);
         if (steerSeparation.lengthSq() > 0) {
           steerSeparation.normalize().multiplyScalar(this.maxSpeed).sub(vel_i);
           this._limit(steerSeparation, this.maxForce);
         }
-
-        // Alignment
         steerAlignment.divideScalar(total);
         steerAlignment.normalize().multiplyScalar(this.maxSpeed).sub(vel_i);
         this._limit(steerAlignment, this.maxForce);
-
-        // Cohesion
         steerCohesion.divideScalar(total);
         steerCohesion.sub(posi);
         if (steerCohesion.lengthSq() > 0) {
@@ -596,67 +596,65 @@ class MyFlock {
           this._limit(steerCohesion, this.maxForce);
         }
       }
+
       // avoidance for dangerous targets (e.g., submarine)
-      let steerAvoid = new THREE.Vector3();
+      const steerAvoid = T[9].set(0,0,0);
       let avoidCount = 0;
-      const avoidStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+      const avoidStart = now();
       if (this.avoidTargets && this.avoidTargets.length > 0) {
         for (let at of this.avoidTargets) {
           if (!at || !at.target) continue;
-          const targetPos = new THREE.Vector3();
-          // use world position (handles nested objects)
+          const targetPos = T[1];
           at.target.getWorldPosition(targetPos);
           const dT = posi.distanceTo(targetPos);
           if (dT > 0 && dT < (at.radius || 2.0)) {
-            // stronger repulsion when very close, and also boost speed
-            const diffT = posi.clone().sub(targetPos).normalize();
-            const closeFactor = 1.0 - (dT / (at.radius || 2.0)); // 0 (far edge) .. 1 (on top)
+            const diffT = T[2].copy(posi).sub(targetPos).normalize();
+            const closeFactor = 1.0 - (dT / (at.radius || 2.0));
             const strength = (at.weight || 1.0) * (1.0 + 4.0 * closeFactor);
             steerAvoid.add(diffT.multiplyScalar(strength / Math.max(dT, 0.001)));
             avoidCount++;
           }
         }
       }
-      avoidanceTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - avoidStart;
+      avoidanceTime += now() - avoidStart;
 
-      // collisions with scene obstacles — use simple sphere-approx avoidance (fast broadphase only)
-      const collisionStart = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+      // collisions with scene obstacles — run only occasionally to reduce cost
+      const collisionStart = now();
       try {
         if (this.app && this.app.contents && this.app.contents.enableCollisions) {
-          const contents = this.app.contents;
-          const boidRadius = (bi.fish.size !== undefined) ? Math.max(0.02, bi.fish.size * 0.4) : 0.12;
-          // Find nearby obstacle spheres (fast broadphase)
-          const nearby = contents.getObstaclesNear(posi, boidRadius + 0.1);
-          if (nearby && nearby.length > 0) {
-            for (const o of nearby) {
-              if (!o || !o.center) continue;
-              const d = posi.distanceTo(o.center);
-              const allowed = (o.radius || 0) + boidRadius;
-              if (d < allowed && d > 0) {
-                const penetration = allowed - d;
-                const dir = posi.clone().sub(o.center).normalize();
-                const push = dir.clone().multiplyScalar(penetration * 1.2);
-                bi.fish.position.add(push);
-                vel_i.add(dir.multiplyScalar(this.maxSpeed * 0.6));
-                // throttle debug logs
-                try {
-                  const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
-                  if (contents && (now - (contents._lastCollisionLog || 0) > 500)) {
-                    contents._lastCollisionLog = now;
-                  }
-                } catch (e) {}
-              } else if (d <= 1e-6) {
-                // degenerate case: push randomly
-                const dir = new THREE.Vector3((Math.random() - 0.5), 0, (Math.random() - 0.5)).normalize();
-                const push = dir.multiplyScalar(0.05);
-                bi.fish.position.add(push);
-                vel_i.add(dir.multiplyScalar(this.maxSpeed * 0.3));
+          if ((this._frameId % this._collisionInterval) === 0) {
+            const contents = this.app.contents;
+            const boidRadius = (bi.fish.size !== undefined) ? Math.max(0.02, bi.fish.size * 0.4) : 0.12;
+            const nearby = contents.getObstaclesNear(posi, boidRadius + 0.1);
+            if (nearby && nearby.length > 0) {
+              for (const o of nearby) {
+                if (!o || !o.center) continue;
+                const d = posi.distanceTo(o.center);
+                const allowed = (o.radius || 0) + boidRadius;
+                if (d < allowed && d > 0) {
+                  const penetration = allowed - d;
+                  const dir = T[6].copy(posi).sub(o.center).normalize();
+                  const push = T[7].copy(dir).multiplyScalar(penetration * 1.2);
+                  bi.fish.position.add(push);
+                  vel_i.add(T[8].copy(dir).multiplyScalar(this.maxSpeed * 0.6));
+                  try {
+                    const nowLog = now();
+                    if (contents && (nowLog - (contents._lastCollisionLog || 0) > 500)) {
+                      contents._lastCollisionLog = nowLog;
+                    }
+                  } catch (e) {}
+                } else if (d <= 1e-6) {
+                  const dir = T[6].set((Math.random() - 0.5), 0, (Math.random() - 0.5)).normalize();
+                  const push = T[7].copy(dir).multiplyScalar(0.05);
+                  bi.fish.position.add(push);
+                  vel_i.add(T[8].copy(dir).multiplyScalar(this.maxSpeed * 0.3));
+                }
               }
             }
           }
         }
       } catch (e) {}
-      collisionTime += ((typeof performance !== 'undefined') ? performance.now() : Date.now()) - collisionStart;
+      collisionTime += now() - collisionStart;
 
       // Reduce separation weight if a leader is close (following a leader)
       let separationWeight = this.wSeparation;
@@ -672,64 +670,57 @@ class MyFlock {
         }
       }
       if (leaderNearby) separationWeight *= 0.45; // reduce separation when following leader
-      const accel = new THREE.Vector3();
+
+      const accel = T[0].set(0,0,0);
       accel.add(steerSeparation.multiplyScalar(separationWeight));
       accel.add(steerAlignment.multiplyScalar(this.wAlignment));
       accel.add(steerCohesion.multiplyScalar(this.wCohesion));
 
       if (avoidCount > 0) {
         steerAvoid.divideScalar(avoidCount);
-        // Make boids much faster than the submarine when close
-        // Assume submarine max speed is 5, so use 7 for boids
         const panicSpeed = 10.0;
         steerAvoid.normalize().multiplyScalar(panicSpeed).sub(vel_i);
-        this._limit(steerAvoid, panicSpeed * 2.0); // allow very strong force
+        this._limit(steerAvoid, panicSpeed * 2.0);
         accel.add(steerAvoid);
       }
 
-  // attraction to leaders (one per group). Bounded quadratic falloff: strength increases as
-      // distance decreases, but remains stable near zero distance.
+      // attraction to leaders
       if (this.leaders && this.leaders.length > 0) {
-        // accumulate weighted direction vectors toward leaders (bounded quadratic falloff)
-        const sumDir = new THREE.Vector3();
+        const sumDir = T[1].set(0,0,0);
         let attractCount = 0;
         for (let L of this.leaders) {
           if (!L) continue;
-          const leaderPos = L.position; // local position
+          const leaderPos = L.position;
           const dL = posi.distanceTo(leaderPos);
           if (dL > 0 && dL < this.leaderRadius) {
-            const dir = leaderPos.clone().sub(posi).normalize();
+            const dir = T[2].copy(leaderPos).sub(posi).normalize();
             const fall = 1 - (dL / this.leaderRadius);
-            const weightFall = fall * fall; // bounded
+            const weightFall = fall * fall;
             sumDir.add(dir.multiplyScalar(weightFall));
             attractCount++;
           }
         }
         if (attractCount > 0) {
-          // average direction toward leaders
           sumDir.divideScalar(attractCount);
           if (sumDir.lengthSq() > 1e-6) {
             sumDir.normalize();
-            // compute a direct attraction acceleration toward leaders
             const attractionAccel = sumDir.multiplyScalar(this.maxForce * this.leaderWeight);
             accel.add(attractionAccel);
           }
         }
       }
 
-      // path-following guidance (per-group). Blend a steering toward the group's current
-      // path sample so boids follow a smooth group-level lane while still flocking.
+      // path-following guidance
       if (this.groupPaths && this.groupPaths.length > 0) {
         const grp = bi.group || 0;
         const path = this.groupPaths[grp];
         if (path) {
-          // advance group's path time
           const speedScale = (this.groupPathSpeeds && this.groupPathSpeeds[grp]) ? this.groupPathSpeeds[grp] : 1.0;
           this._groupPathTimes[grp] = (this._groupPathTimes[grp] || 0) + delta * speedScale;
           const sample = this._sampleKeyframes(path, this._groupPathTimes[grp]);
           if (sample) {
             const desiredPos = sample.pos;
-            const toPath = desiredPos.clone().sub(posi);
+            const toPath = T[2].copy(desiredPos).sub(posi);
             const distToPath = toPath.length();
             if (distToPath > 1e-4) {
               const desiredVel = toPath.normalize().multiplyScalar(this.maxSpeed);
@@ -741,46 +732,37 @@ class MyFlock {
         }
       }
 
-  // allow more vertical influence so boids can climb from the floor
-  accel.y *= 0.35;
-  // small random jitter to break symmetry (mostly horizontal)
-  const jitter = (Math.random() - 0.5) * 0.08;
-  accel.add(new THREE.Vector3((Math.random() - 0.5) * jitter, (Math.random() - 0.5) * jitter * 0.08, (Math.random() - 0.5) * jitter));
+      // allow more vertical influence so boids can climb from the floor
+      accel.y *= 0.35;
+      const jitter = (Math.random() - 0.5) * 0.08;
+      T[9].set((Math.random() - 0.5) * jitter, (Math.random() - 0.5) * jitter * 0.08, (Math.random() - 0.5) * jitter);
+      accel.add(T[9]);
 
-      // add persistent random wander to prevent staleness
+      // add persistent random wander
       const wanderStrength = 0.18;
-      const wander = new THREE.Vector3(
-        (Math.random() - 0.5) * wanderStrength,
-        (Math.random() - 0.5) * wanderStrength * 0.5,
-        (Math.random() - 0.5) * wanderStrength
-      );
+      const wander = T[6].set((Math.random() - 0.5) * wanderStrength, (Math.random() - 0.5) * wanderStrength * 0.5, (Math.random() - 0.5) * wanderStrength);
       vel_i.add(accel.multiplyScalar(delta)).add(wander.multiplyScalar(delta));
-      // small damping
       vel_i.multiplyScalar(0.985);
       this._limit(vel_i, this.maxSpeed);
 
-      // safety: if velocity collapsed to (almost) zero, give a small random nudge so the boid
-      // doesn't become permanently stationary. This avoids cases where forces cancel out
-      // and leave vel == 0 until a large external steer occurs.
       if (vel_i.lengthSq() < 1e-6) {
-        const rnd = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5) * 0.2, (Math.random() - 0.5)).normalize();
+        const rnd = T[7].set((Math.random() - 0.5), (Math.random() - 0.5) * 0.2, (Math.random() - 0.5)).normalize();
         vel_i.copy(rnd.multiplyScalar(0.15 * this.maxSpeed));
       }
 
-  // containment: pre-emptive steering near edges (use configured sceneBounds)
-  const bounds = (typeof this.sceneBounds === 'number' && !isNaN(this.sceneBounds)) ? this.sceneBounds : 12;
+      // containment and next position
+      const bounds = (typeof this.sceneBounds === 'number' && !isNaN(this.sceneBounds)) ? this.sceneBounds : 12;
       const margin = 2.0;
-      let nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
-  const minY = (typeof this.leaderMinY === 'number') ? this.leaderMinY : 0.05;
-  const maxY = (typeof this.leaderMaxY === 'number') ? this.leaderMaxY : 10.0;
-  nextPos.y = Math.max(minY, Math.min(maxY, nextPos.y));
+      let nextPos = T[8].copy(posi).add(T[6].copy(vel_i).multiplyScalar(delta));
+      const minY = (typeof this.leaderMinY === 'number') ? this.leaderMinY : 0.05;
+      const maxY = (typeof this.leaderMaxY === 'number') ? this.leaderMaxY : 10.0;
+      nextPos.y = Math.max(minY, Math.min(maxY, nextPos.y));
 
-      const steerEdge = new THREE.Vector3();
+      const steerEdge = T[0].set(0,0,0);
       const distToPosX = bounds - nextPos.x;
       const distToNegX = nextPos.x + bounds;
       const distToPosZ = bounds - nextPos.z;
       const distToNegZ = nextPos.z + bounds;
-
       if (distToPosX < margin) steerEdge.x -= (margin - distToPosX) / margin;
       if (distToNegX < margin) steerEdge.x += (margin - distToNegX) / margin;
       if (distToPosZ < margin) steerEdge.z -= (margin - distToPosZ) / margin;
@@ -791,28 +773,24 @@ class MyFlock {
         this._limit(steerEdge, this.maxForce * 2.0);
         vel_i.add(steerEdge.multiplyScalar(delta * 1.2));
         this._limit(vel_i, this.maxSpeed);
-        nextPos = posi.clone().add(vel_i.clone().multiplyScalar(delta));
+        nextPos = T[8].copy(posi).add(T[6].copy(vel_i).multiplyScalar(delta));
       }
 
-  // Strictly clamp horizontal bounds so boids never leave scene
-  const clampedX = Math.max(-bounds, Math.min(bounds, nextPos.x));
-  const clampedZ = Math.max(-bounds, Math.min(bounds, nextPos.z));
-  const wasClampedX = (clampedX !== nextPos.x);
-  const wasClampedZ = (clampedZ !== nextPos.z);
-  nextPos.x = clampedX;
-  nextPos.z = clampedZ;
+      const clampedX = Math.max(-bounds, Math.min(bounds, nextPos.x));
+      const clampedZ = Math.max(-bounds, Math.min(bounds, nextPos.z));
+      const wasClampedX = (clampedX !== nextPos.x);
+      const wasClampedZ = (clampedZ !== nextPos.z);
+      nextPos.x = clampedX;
+      nextPos.z = clampedZ;
 
-      // if boid is clamped to floor/ceiling, damp/reflect the vertical velocity so it doesn't
-      // continuously try to push through the boundary
       if (nextPos.y <= minY + 1e-4) {
         nextPos.y = minY;
-        vel_i.y = Math.abs(vel_i.y) * 0.15; // small upward nudge
+        vel_i.y = Math.abs(vel_i.y) * 0.15;
       } else if (nextPos.y >= maxY - 1e-4) {
         nextPos.y = maxY;
-        vel_i.y = -Math.abs(vel_i.y) * 0.15; // bounce back downward slightly
+        vel_i.y = -Math.abs(vel_i.y) * 0.15;
       }
 
-      // If we clamped horizontally, nudge horizontal velocity to keep boid inside
       if (wasClampedX) {
         if (nextPos.x >= bounds) vel_i.x = -Math.abs(vel_i.x) * 0.25; else if (nextPos.x <= -bounds) vel_i.x = Math.abs(vel_i.x) * 0.25;
       }
@@ -822,22 +800,21 @@ class MyFlock {
 
       bi.fish.position.copy(nextPos);
 
-      // orient fish to face velocity (local +X should point along velocity)
+      // orient fish to face velocity (reuse temps)
       if (vel_i.lengthSq() > 1e-6) {
-        const xAxis = vel_i.clone().normalize();
-        const worldUp = new THREE.Vector3(0, 1, 0);
-        let yAxis = worldUp.clone().sub(xAxis.clone().multiplyScalar(worldUp.dot(xAxis))).normalize();
-        if (yAxis.lengthSq() < 1e-6) yAxis = new THREE.Vector3(0, 0, 1);
-        const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+        const xAxis = T[6].copy(vel_i).normalize();
+        const worldUp = T[9].set(0,1,0);
+        let yAxis = T[7].copy(worldUp).sub(xAxis.clone().multiplyScalar(worldUp.dot(xAxis))).normalize();
+        if (yAxis.lengthSq() < 1e-6) yAxis = T[7].set(0,0,1);
+        const zAxis = T[8].copy(xAxis).cross(yAxis).normalize();
         const m = new THREE.Matrix4();
         m.makeBasis(xAxis, yAxis, zAxis);
         bi.fish.quaternion.setFromRotationMatrix(m);
       }
 
-      // advance fish animation (tail, etc.)
       if (bi.fish && typeof bi.fish.update === 'function') bi.fish.update(delta);
     }
-    const frameEnd = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+    const frameEnd = now();
     this._perfSamples.frame++;
     this._perfSamples.neighborTime += neighborTime;
     this._perfSamples.avoidanceTime += avoidanceTime;
