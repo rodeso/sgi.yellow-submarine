@@ -126,7 +126,7 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 
 - **Video Texture:** Implemented looping video playback (sea.mp4) on two retro diving-helmet TV objects using THREE.VideoTexture with proper color space handling (SRGB).
 
-- **Perlin Noise Shader:** Created GLSL shader generating Perlin noise applied to corals for natural, non-repeating color variation and subtle distortion effects.
+- **Perlin Noise Shader:** Created GLSL shader generating Perlin noise applied to corals and fish for natural, non-repeating color variation and subtle distortion effects.
 
 - **Texture Optimization:** All textures sized appropriately (128×128 to 1024×1024) with texture caching system to prevent duplicate GPU uploads.
 
@@ -140,7 +140,7 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 - **Main Light Source:** Directional light representing sun rays penetrating water:
   - Blueish tone (RGB: #2d4b96)
   - Intensity: 15
-  - Position: (10, 20, 10)
+  - Position: (0, 20, 0)
   
 - **Shadow Configuration:**
   - Shadow map resolution: 2048×2048
@@ -187,7 +187,7 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 - **Text Overlay (HUD):** Submarine coordinates displayed using spritesheet-based text rendering:
   - Real-time position updates
   - Custom TextRenderer class for efficient text rendering
-  - Shows X, Y, Z coordinates and periscope angle
+  - Shows X, Y, Z coordinates and submarine angle
 
 *![Screenshot: Periscope HUD with all effects](screenshots/7.png)*
 
@@ -217,7 +217,7 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
   - Particles fall back to seabed with fadeout
   - Multiple puffs supported (max 12 concurrent)
   
-- **Bubble LOD:** Distance-based particle count reduction:
+- **Vent LOD:** Distance-based particle count reduction:
   - Threshold: 15m from camera
   - Switches to low-detail mode (fewer particles) when far
   - GUI label shows LOD status (ON/OFF)
@@ -245,7 +245,7 @@ As a final enhancement, the underwater scene was integrated into an office envir
 #### GUI Controls
 Comprehensive lil-gui interface providing control over:
 - Camera selection and animation pause/resume
-- Object counts (rocks: 150, corals: 60, starfish: 15, fish: 200)
+- Object counts (rocks: 50, corals: 50, starfish: 15, fish: 150)
 - Lighting parameters (ambient/directional/submarine lights)
 - Material properties (wireframe mode, colors)
 - LOD enable/disable and visualization
