@@ -275,8 +275,8 @@ class MyApp  {
 
         // Aquarium camera: in front of the aquarium looking inward
         const aquarium = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
-        aquarium.position.set(0, 10, -20)  // Front of aquarium, centered horizontally
-        aquarium.lookAt(0, 3, 0)  // Look at center of aquarium (slightly lower than center)
+        aquarium.position.set(-10, 20, -20)  // Front of aquarium
+        aquarium.lookAt(0, 3, 0)
         this.cameras['Aquarium'] = aquarium
 
         // Submarine camera: periscope POV

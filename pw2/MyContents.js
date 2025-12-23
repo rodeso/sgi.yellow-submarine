@@ -118,7 +118,7 @@ class MyContents  {
         this.maxCorals = 50;
 
         this.starfishPool = [];
-        this.maxStarfish = 30; // pool cap (we'll spawn 5 initially)
+        this.maxStarfish = 15;
 
         this.rockPool = [];
         this.maxRocks = 50;  // current rock count
@@ -339,7 +339,7 @@ class MyContents  {
         // Spawn scene objects
         for (let i = 0; i < this.maxRocks; ++i) this.spawnRandomRock();
         for (let i = 0; i < this.maxCorals; ++i) this.spawnRandomCoral();
-        for (let i = 0; i < 15; ++i) this.spawnRandomStarfish();
+        for (let i = 0; i < this.maxStarfish; ++i) this.spawnRandomStarfish();
 
 
         // Create a flock using MyFlock which will manage fish movement and animation.
