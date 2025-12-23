@@ -30,8 +30,6 @@ const CoralShader = {
       float shapeFactor = sin(transformed.y * 3.14159);
 
       // 2. Apply Thickness
-      //    Previous: mix(0.7, 1.5) -> Too thin for 0.02 radius geometry.
-      //    New: mix(1.2, 3.0) -> Base is thicker, Center is VERY thick.
       float thickness = mix(1.2, 3.0, shapeFactor);
 
       // 3. Apply Displacement (Mimicking your old material's displacementScale: 0.04)

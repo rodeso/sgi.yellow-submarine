@@ -154,7 +154,7 @@ class MySubmarine extends THREE.Object3D {
         this.add(this.headlight);
         this.add(this.headlight.target);
 
-        // Optional: Create a small mesh to represent the headlight housing
+        //Create a small mesh to represent the headlight housing
         const headlightHousingGeometry = new THREE.CylinderGeometry(0.08, 0.1, 0.15, 16);
         const headlightHousingMaterial = new THREE.MeshPhongMaterial({ 
             color: 0x333333,
