@@ -1,15 +1,17 @@
 image: alpine:latest
-create-pages:
+
+pages:
+  stage: deploy
   script:
     - powershell -NoProfile -Command "New-Item -ItemType Directory -Force -Path public | Out-Null"
     - powershell -NoProfile -Command "Get-ChildItem -Path . -Force | Where-Object { $_.Name -notin '.git','.gitlab-ci.yml','node_modules','.gitlab' } | ForEach-Object { Copy-Item -Path $_.FullName -Destination public -Recurse -Force }"
     - powershell -NoProfile -Command "Write-Output '--- Public root listing ---'; Get-ChildItem -Path public -Recurse | Select-Object FullName -First 300 | ForEach-Object { Write-Output $_.FullName }"
+  artifacts:
+    paths:
+      - public
   tags:
     - pages
-  pages:
-    # The folder that contains the files to be exposed at the Page URL
-    publish: public
   rules:
-    # This ensures that only pushes to the default branch will trigger
-    # a pages deploy
     - if: $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH
+      when: always
+    - when: never
