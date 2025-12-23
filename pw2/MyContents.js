@@ -627,6 +627,18 @@ class MyContents  {
                 obj.scale.setScalar(scale);
             }
         });
+        try { this.rebuildLevelCollider(); } catch (e) {}
+    }
+
+    updateRockSize(scale) {
+        // Scale direct children of rocksGroup (individual rock objects)
+        if (!this.rocksGroup) return;
+        this.rocksGroup.traverse((obj) => {
+            if (obj !== this.rocksGroup && obj.parent === this.rocksGroup) {
+                obj.scale.setScalar(scale);
+            }
+        });
+        try { this.rebuildLevelCollider(); } catch (e) {}
     }
 
     spawnRandomCoral() {
