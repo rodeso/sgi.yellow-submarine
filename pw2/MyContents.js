@@ -403,7 +403,7 @@ class MyContents  {
         this.app.scene.add(this.tv);
         
         // Second TV at random position
-        const tvPos2 = this._findFreeTVPosition(10, 1.8, 50, tvPlaced);
+        const tvPos2 = this._findFreeTVPosition(8, 1.8, 50, tvPlaced);
         this.tv2 = new MyTv({ scale: 1.0 });
         this.tv2.position.copy(tvPos2);
         this.tv2.rotation.y = Math.random() * Math.PI * 2;
