@@ -435,18 +435,8 @@ export class MyCoral extends THREE.Group {
             }
         } catch (e) {}
         
-        // Initialize shared material if needed
-        if (!MyCoral._sharedCylinderMat) {
-            MyCoral._sharedCylinderMat = new THREE.MeshStandardMaterial({
-                color: 0xffffff,
-                metalness: 0.1,
-                roughness: 0.8,
-                side: THREE.DoubleSide,
-                vertexColors: true
-            });
-        }
         
-        const cylinderMat = MyCoral._sharedCylinderMat;
+        const cylinderMat = this._createShaderMaterial();
 
         if (this.userData && this.userData.texture) {
             try {
@@ -544,10 +534,6 @@ export class MyCoral extends THREE.Group {
                     this.lod.children.forEach(c => c.userData._active = (c === visible));
                 }
             }
-        }
-        // update shader time uniform if present
-        if (this._coralShaderUniforms && this._coralShaderUniforms.uTime) {
-            this._coralShaderUniforms.uTime.value += delta || 0.016;
         }
     }
 }

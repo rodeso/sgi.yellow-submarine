@@ -5,7 +5,6 @@ const CoralShader = {
   uniforms: {
     'uScale': { value: 3.0 },
     'uSeed': { value: 0.0 },
-    'uTime': { value: 0.0 },
     'uColors': { value: [
         new THREE.Color(0x000000),
         new THREE.Color(0x000000),
