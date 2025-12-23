@@ -15,7 +15,7 @@ class MyBubble extends THREE.Object3D {
   constructor(options = {}) {
     super();
 
-    this.radius = options.radius || 0.05;
+    this.radius = options.radius || 0.02;
     this.speed = options.speed || 0.5;
     this.wobble = options.wobble || 0.1;
     this.maxY = (typeof options.maxY === 'number') ? options.maxY : 12;
@@ -24,25 +24,56 @@ class MyBubble extends THREE.Object3D {
 
     this._age = 0;
     this._phase = Math.random() * Math.PI * 2;
+    // velocity in world units/sec applied from basePos (set by spawner)
+    this.velocity = options.velocity ? options.velocity.clone() : new THREE.Vector3(0, this.speed, 0);
+    // temp vec to avoid allocations during update
+    this._tmp = new THREE.Vector3();
 
     // geometry + material
-    const geom = new THREE.SphereGeometry(this.radius, 32, 24);
+    const geom = new THREE.SphereGeometry(this.radius, 12, 8);
 
-    // Use MeshPhysicalMaterial for a glass/refractive bubble look.
-    const mat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      metalness: 0,
-      roughness: 0,
-      transmission: 0.95,       // makes material refractive (glass-like)
-      thickness: 0.2,           // refraction thickness
-      ior: 1.03,                // index of refraction (small for air bubble)
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.0,
-      reflectivity: 0.7,
+    // Lightweight custom shader to approximate bubble look (fresnel + optional envMap)
+    // Very cheap unlit shader (marine-snow style) - minimal lighting, simple alpha falloff
+    const bubbleVertexShader = `
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        vNormal = normalize(normalMatrix * normal);
+        vec3 worldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+        vViewDir = normalize(cameraPosition - worldPos);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `;
+
+    const bubbleFragmentShader = `
+      precision mediump float;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        vec3 N = normalize(vNormal);
+        vec3 V = normalize(vViewDir);
+        // very cheap view-dependent brightness (not full fresnel)
+        float vd = clamp(dot(N, V) * 0.5 + 0.5, 0.0, 1.0);
+        // soft edge falloff based on normal facing
+        float edge = pow(1.0 - vd, 1.5);
+        float alpha = clamp(uOpacity * (0.4 + 0.6 * vd), 0.02, 0.95);
+        vec3 col = mix(uColor, vec3(1.0), edge * 0.25);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `;
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0xdfefff) },
+        uOpacity: { value: 0.8 }
+      },
+      vertexShader: bubbleVertexShader,
+      fragmentShader: bubbleFragmentShader,
       transparent: true,
-      opacity: 0.98,
-      envMap: this.envMap,
-      envMapIntensity: 1.0,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
       side: THREE.FrontSide
     });
 
@@ -53,7 +84,7 @@ class MyBubble extends THREE.Object3D {
     this.add(this.mesh);
 
     // subtle inner highlight: a slightly smaller, very transparent white sphere
-    const innerGeom = new THREE.SphereGeometry(this.radius * 0.96, 16, 12);
+    const innerGeom = new THREE.SphereGeometry(this.radius * 0.96, 8, 6);
     const innerMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
@@ -79,6 +110,10 @@ class MyBubble extends THREE.Object3D {
     if (typeof opts.speed === 'number') this.speed = opts.speed;
     if (typeof opts.wobble === 'number') this.wobble = opts.wobble;
     if (typeof opts.maxY === 'number') this.maxY = opts.maxY;
+    if (opts.velocity) {
+      if (this.velocity) this.velocity.copy(opts.velocity);
+      else this.velocity = opts.velocity.clone();
+    }
     this.alive = true;
   }
 
@@ -93,12 +128,17 @@ class MyBubble extends THREE.Object3D {
 
     this._age += delta;
 
-    // vertical rise
-    const y = this.basePos.y + this.speed * this._age;
+    // Move according to initial velocity (set by spawner) and apply wobble
+    const move = this._tmp;
+    move.copy(this.velocity).multiplyScalar(this._age);
+    const baseX = this.basePos.x + move.x;
+    const baseY = this.basePos.y + move.y;
+    const baseZ = this.basePos.z + move.z;
 
-    // lateral wobble (sinusoidal)
-    const x = this.basePos.x + Math.sin(this._age * 2.0 + this._phase) * this.wobble;
-    const z = this.basePos.z + Math.cos(this._age * 1.4 + this._phase) * (this.wobble * 0.7);
+    // lateral wobble (sinusoidal) around the moved base
+    const x = baseX + Math.sin(this._age * 2.0 + this._phase) * this.wobble;
+    const z = baseZ + Math.cos(this._age * 1.4 + this._phase) * (this.wobble * 0.7);
+    const y = baseY;
 
     this.position.set(x, y, z);
 

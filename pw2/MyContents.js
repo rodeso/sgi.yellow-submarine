@@ -15,7 +15,7 @@ import MyWaterCeiling from './MyWaterCeiling.js';
 import { MySandPuff } from './MySandPuff.js';
 import { MyMarineSnow } from './MyMarineSnow.js';
 import { MySandGenerator } from './MySandGenerator.js'; 
-import { MyBubble } from './MyBubble.js';
+import MyBubbleSystem from './MyBubbleSystem.js';
 
 /**
  * This class contains the contents of our application
@@ -51,8 +51,7 @@ class MyContents  {
         // Marine snow
         this.marineSnow = null;
         this.bubbles = [];
-        this.maxBubbles = 32;
-        this.bubbleSpawnCooldown = 0.1; // seconds between bubble spawns while moving
+        this.bubbleSpawnCooldown = 0.02; // seconds between bubble spawns while moving (faster)
         this._bubbleTimer = 0;
 
         // logging throttle for debug output (seconds)
@@ -242,10 +241,10 @@ class MyContents  {
         this.sky.position.set(0, 10, 0);
         this.app.scene.add(this.sky);
 
-        // Group to hold dynamic bubbles emitted by the submarine
-        if (this.bubblesGroup) {
-            this.app.scene.add(this.bubblesGroup);
-        }
+        // Create a points-based bubble system (GPU-friendly)
+        try {
+            this.bubbleSystem = new MyBubbleSystem(this.app.scene, { maxParticles: 2000, size: 0.14 });
+        } catch (e) { this.bubbleSystem = null; }
 
         // Sun light
         this.sunLight = new THREE.DirectionalLight(0x2d4b96, 15);
@@ -681,21 +680,8 @@ class MyContents  {
 
         if (this.marineSnow) this.marineSnow.update(delta);
 
-        // Update and cull submarine bubbles
-        if (this.bubbles && this.bubbles.length > 0) {
-            for (let i = this.bubbles.length - 1; i >= 0; --i) {
-                const b = this.bubbles[i];
-                if (!b) { this.bubbles.splice(i, 1); continue; }
-                if (typeof b.update === 'function') {
-                    b.update(delta);
-                }
-                // Remove bubbles that report alive === false (reached maxY)
-                if (!b.alive) {
-                    if (b.parent) b.parent.remove(b);
-                    this.bubbles.splice(i, 1);
-                }
-            }
-        }
+        // Update points-based bubble system (GPU-friendly)
+        if (this.bubbleSystem) this.bubbleSystem.update(delta);
         for (let i = this.sandPuffs.length - 1; i >= 0; i--) {
             const puff = this.sandPuffs[i];
             if (puff) puff.update(delta);
@@ -722,27 +708,9 @@ class MyContents  {
                 if (this._bubbleTimer >= this.bubbleSpawnCooldown) {
                     this._bubbleTimer = 0;
 
-                    if (this.bubbles.length < this.maxBubbles) {
-                        const bubble = new MyBubble({
-                            radius: 0.06,
-                            speed: 0.8,
-                            wobble: 0.09,
-                            maxY: 10
-                        });
-
-                        // Place bubble slightly behind and above the submarine
-                        const basePos = new THREE.Vector3(-1.4, 0.1, 0);
-                        basePos.applyMatrix4(this.submarine.matrixWorld);
-                        bubble.basePos.copy(basePos);
-                        bubble.position.copy(basePos);
-
-                        if (this.bubblesGroup) {
-                            this.bubblesGroup.add(bubble);
-                        } else if (this.app && this.app.scene) {
-                            this.app.scene.add(bubble);
-                        }
-
-                        this.bubbles.push(bubble);
+                    // spawn a jet/burst of bubbles via the bubble system
+                    if (this.bubbleSystem) {
+                        this.bubbleSystem.spawnJetFrom(this.submarine);
                     }
                 }
             }
