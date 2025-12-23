@@ -1,8 +1,11 @@
 image: alpine:latest
 create-pages:
   script:
-    - mkdir -p public
-    - cp -r pw2/* public/
+    - powershell -NoProfile -Command "New-Item -ItemType Directory -Force -Path public | Out-Null"
+    - powershell -NoProfile -Command "Copy-Item -Path 'pw2\\*' -Destination public -Recurse -Force"
+    - powershell -NoProfile -Command "if (Test-Path 'lib') { Copy-Item -Path 'lib\\*' -Destination public -Recurse -Force }"
+  tags:
+    - pages
   pages:
     # The folder that contains the files to be exposed at the Page URL
     publish: public
