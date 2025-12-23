@@ -300,19 +300,16 @@ class MyApp  {
     initCameras() {
         const aspect = window.innerWidth / window.innerHeight;
 
-        // Create a basic perspective camera
-    // Position Free-Fly camera centered over the scene by default
     const freefly = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
-    // Move X to 0 so camera is centered; start a bit closer to the scene center
     freefly.position.set(0, 6, 8)
         this.cameras['Free-Fly'] = freefly
 
         const underwater = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
-        underwater.position.set(10,-10,3)
+        underwater.position.set(8, 2, 8)
         this.cameras['Underwater'] = underwater
 
         const aquarium = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
-        aquarium.position.set(0,5,15)
+        aquarium.position.set(0,18,12)
         this.cameras['Aquarium'] = aquarium
 
         const subCam = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
