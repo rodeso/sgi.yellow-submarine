@@ -75,14 +75,6 @@ class MyApp  {
             dofFocusRange: 1.5,
             dofMaxBlur: 0.003
         }
-        this._renderPerf = {
-            frame: 0,
-            camera: 0,
-            contents: 0,
-            controls: 0,
-            render: 0,
-            total: 0
-        }
     }
 
     // Dump textures used in the scene with counts and basic info.
@@ -120,14 +112,7 @@ class MyApp  {
             }
         });
 
-        // Also include textures referenced by other systems (video, canvas) by scanning global references
-        // Print results sorted by count desc
         const arr = Array.from(texMap.values()).sort((a,b) => b.count - a.count);
-        console.group('[Texture Dump] total distinct:', arr.length);
-        for (const e of arr) {
-            console.log('count:', e.count, 'size:', e.w + 'x' + e.h, 'src:', e.src || e.tex && e.tex.uuid || '[unknown]');
-        }
-        console.groupEnd();
         return arr;
     }
     /**
@@ -140,7 +125,7 @@ class MyApp  {
         this.scene.background = new THREE.Color( 0x101010 );
 
         this.stats = new Stats()
-        this.stats.showPanel(1) // 0: fps, 1: ms, 2: mb, 3+: custom
+        this.stats.showPanel(0) // 0: fps, 1: ms, 2: mb, 3+: custom
         document.body.appendChild(this.stats.dom)
 
         this.initCameras();
@@ -160,29 +145,6 @@ class MyApp  {
 
         // Append Renderer to DOM
         document.getElementById("canvas").appendChild( this.renderer.domElement );
-
-        // Periodically log renderer statistics (draw calls, triangles, memory)
-        try {
-            if (typeof window !== 'undefined') {
-                this._rendererInfoInterval = setInterval(() => {
-                    try {
-                        if (!this.renderer) return;
-                        const info = this.renderer.info || {};
-                        const render = info.render || {};
-                        const memory = info.memory || {};
-                        console.info('[Perf][Renderer]',
-                            'calls:', render.calls || 0,
-                            'triangles:', render.triangles || 0,
-                            'points:', render.points || 0,
-                            'lines:', render.lines || 0,
-                            'geometries:', memory.geometries || 0,
-                            'textures:', memory.textures || 0);
-                    } catch (e) {
-                        // ignore logging errors
-                    }
-                }, 1000);
-            }
-        } catch (e) {}
 
         // Expose a helper to dump textures for debugging (call window.dumpTextures())
         try {
@@ -300,23 +262,25 @@ class MyApp  {
     initCameras() {
         const aspect = window.innerWidth / window.innerHeight;
 
-        // Create a basic perspective camera
-    // Position Free-Fly camera centered over the scene by default
-    const freefly = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
-    // Move X to 0 so camera is centered; start a bit closer to the scene center
-    freefly.position.set(0, 6, 8)
+        // Free-Fly camera: user controlled, starts centered over the scene
+        const freefly = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
+        freefly.position.set(0, 6, 8)
         this.cameras['Free-Fly'] = freefly
 
+        // Underwater camera: top corner of aquarium looking at opposite bottom corner
         const underwater = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
-        underwater.position.set(10,-10,3)
+        underwater.position.set(9.5, 11, 9.5)
+        underwater.lookAt(0, 0, 0)
         this.cameras['Underwater'] = underwater
 
+        // Aquarium camera: in front of the aquarium looking inward
         const aquarium = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
-        aquarium.position.set(0,5,15)
+        aquarium.position.set(0, 10, -20)  // Front of aquarium, centered horizontally
+        aquarium.lookAt(0, 3, 0)  // Look at center of aquarium (slightly lower than center)
         this.cameras['Aquarium'] = aquarium
 
+        // Submarine camera: periscope POV
         const subCam = new THREE.PerspectiveCamera( 75, aspect, 0.1, 1000 )
-        subCam.position.set(0, 2, -6);
         this.cameras['Submarine'] = subCam
     }
 
@@ -361,6 +325,17 @@ class MyApp  {
             else {
                 this.controls.object = this.activeCamera
             }
+            
+            // Disable controls for static cameras (Underwater and Aquarium)
+            if (this.controls) {
+                const staticCameras = ['Underwater', 'Aquarium'];
+                if (staticCameras.includes(this.activeCameraName)) {
+                    this.controls.enabled = false;
+                } else {
+                    this.controls.enabled = true;
+                }
+            }
+            
             // keep alias updated whenever active camera changes
             this.camera = this.activeCamera
             
@@ -434,36 +409,23 @@ class MyApp  {
     * the main render function. Called in a requestAnimationFrame loop
     */
     render () {
-        const now = () => (typeof performance !== 'undefined') ? performance.now() : Date.now();
-        const frameStart = now();
-        let cameraTime = 0;
-        let contentsTime = 0;
-        let controlsTime = 0;
-        let renderTime = 0;
         this.stats.begin()
-        const cameraStart = now();
         this.updateCameraIfRequired()
-        cameraTime += now() - cameraStart;
 
         // update the animation if contents were provided
         if (this.activeCamera !== undefined && this.activeCamera !== null) {
-            const contentsStart = now();
             this.contents.update()
-            contentsTime += now() - contentsStart;
         }
 
-        // Only update OrbitControls for non-submarine cameras. OrbitControls
-        // stores its own target (default 0,0,0) and will override camera
-        // orientation when updated. Skip updating it for the Submarine
-        // first-person camera which manages orientation manually.
-        if (this.controls && this.activeCameraName !== 'Submarine') {
-            const controlsStart = now();
+        // Only update OrbitControls for enabled cameras (not Submarine, Underwater, or Aquarium)
+        // OrbitControls stores its own target and will override camera orientation when updated.
+        // Skip updating for cameras that manage orientation manually or should remain static.
+        const staticCameras = ['Submarine', 'Underwater', 'Aquarium'];
+        if (this.controls && this.controls.enabled && !staticCameras.includes(this.activeCameraName)) {
             this.controls.update();
-            controlsTime += now() - controlsStart;
         }
 
         // render the scene
-        const renderStart = now();
         // Use appropriate composer based on active camera
         if (this.activeCameraName === 'Submarine' && this.periscopeEnabled && this.periscopeComposer) {
             // Update periscope text with submarine coordinates
@@ -483,37 +445,12 @@ class MyApp  {
             // Regular rendering for other cameras or when effects are disabled
             this.renderer.render(this.scene, this.activeCamera);
         }
-        renderTime += now() - renderStart;
 
         // subsequent async calls to the render loop
         requestAnimationFrame( this.render.bind(this) );
 
         this.lastCameraName = this.activeCameraName
         this.stats.end()
-
-        const totalTime = now() - frameStart;
-        const perf = this._renderPerf;
-        perf.frame++;
-        perf.camera += cameraTime;
-        perf.contents += contentsTime;
-        perf.controls += controlsTime;
-        perf.render += renderTime;
-        perf.total += totalTime;
-        if (perf.frame % 120 === 0) {
-            const denom = perf.frame;
-            console.info('[Perf][App]',
-                'camera:', (perf.camera / denom).toFixed(3), 'ms',
-                'contents:', (perf.contents / denom).toFixed(3), 'ms',
-                'controls:', (perf.controls / denom).toFixed(3), 'ms',
-                'render:', (perf.render / denom).toFixed(3), 'ms',
-                'frame:', (perf.total / denom).toFixed(3), 'ms');
-            perf.frame = 0;
-            perf.camera = 0;
-            perf.contents = 0;
-            perf.controls = 0;
-            perf.render = 0;
-            perf.total = 0;
-        }
     }
 }
 

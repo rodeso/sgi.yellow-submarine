@@ -44,10 +44,6 @@ class MyGuiInterface  {
         }).name("Wireframe On/Off");
         generalFolder.add(this.app, 'timePaused').name('Pause Time');
         
-        // Add Bubble LOD status display
-        const bubbleLODController = generalFolder.add(this.contents, 'bubbleLODStatus').name('Bubble LOD').listen();
-        bubbleLODController.domElement.style.pointerEvents = 'none';
-        
         generalFolder.open();
 
         const seafloorFolder = this.datgui.addFolder('Seafloor');
@@ -396,7 +392,6 @@ class MyGuiInterface  {
             try {
                 if (this.contents) {
                     this.contents.enableCollisions = v;
-                    console.log('Collisions:', v);
                 }
             } catch (e) {}
         });
@@ -480,7 +475,6 @@ class MyGuiInterface  {
         const bvHFolder = this.datgui.addFolder('BVH Acceleration');
         bvHFolder.add(this.contents, 'enableBVH').name('Enable BVH Acceleration').onChange((value) => {
             this.contents.enableBVH = value;
-            console.log(`BVH Acceleration set to: ${value}`);
             if (value) {
                 // build BVHs for scene meshes so acceleration is ready immediately
                 try { this.contents.buildAllBVHHelpers(true); } catch (e) {}

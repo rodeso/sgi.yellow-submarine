@@ -321,10 +321,13 @@ class MySubmarine extends THREE.Object3D {
             this.prevRotationY = this.rotation.y;
         }
 
-        // Update shield glow visibility
+        // Update shield glow visibility (hide when using Submarine camera)
         if (this.shieldParts) {
+            const isSubmarineCamera = this.app && this.app.activeCameraName === 'Submarine';
+            const shieldVisible = this._shieldEnabled && !isSubmarineCamera;
+            
             for (const mesh of this.shieldParts) {
-                mesh.visible = !!this._shieldEnabled;
+                mesh.visible = shieldVisible;
             }
         }
     }
@@ -403,7 +406,10 @@ class MySubmarine extends THREE.Object3D {
 
     // Public API to enable/disable shield
     showShield(enabled) {
-        this._shieldEnabled = !!enabled;
+        // Disable shield if using Submarine (first-person) camera
+        const isSubmarineCamera = this.app && this.app.activeCameraName === 'Submarine';
+        this._shieldEnabled = !!enabled && !isSubmarineCamera;
+        
         if (this.shieldParts) {
             this.shieldParts.forEach(p => p.visible = !!this._shieldEnabled);
         }

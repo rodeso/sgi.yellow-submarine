@@ -71,20 +71,6 @@ class MyTv extends THREE.Object3D {
             this.video.style.display = 'none';
             document.body.appendChild(this.video);
             
-            // Wait for video to be ready
-            this.video.addEventListener('loadeddata', () => {
-                console.log('Video loaded successfully, duration:', this.video.duration);
-                this.video.play().then(() => {
-                    console.log('Video is playing');
-                }).catch(err => {
-                    console.log('Video autoplay failed:', err);
-                });
-            });
-            
-            this.video.addEventListener('error', (e) => {
-                console.error('Video loading error:', e, this.video.error);
-            });
-            
             // Create video texture
             this.videoTexture = new THREE.VideoTexture(this.video);
             this.videoTexture.minFilter = THREE.LinearFilter;

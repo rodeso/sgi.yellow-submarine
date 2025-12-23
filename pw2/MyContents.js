@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { MeshBVH, acceleratedRaycast, MeshBVHHelper, SAH, StaticGeometryGenerator } from '../lib/three-mesh-bvh/index.module.js';
 import { MyRock } from './MyRock.js';
-// import { MyBubble } from './MyBubble.js'; // bubbles disabled
 import { MyCoral } from './MyCoral.js';
 import { MySubmarine } from './MySubmarine.js';
 import { MyFlock } from './MyFlock.js';
@@ -27,16 +26,11 @@ class MyContents  {
        @param {MyApp} app The application object
     */ 
     constructor(app) {
-        this.app = app
-        this.wireframe = false
-        // Enable BVH acceleration and collisions by default
-        this.enableBVH = true; // Enabled by default now
+        this.app = app;
+        this.wireframe = false;
+        this.enableBVH = true;
         this.showBVHHelper = false;
-        this.enableCollisions = true; // Enabled by default now
-
-        // obstacle list for simple collision detection
-        this._obstacles = [];
-        
+        this.enableCollisions = true;  
 
         // Scene graph groups for organization
         this.terrainGroup = new THREE.Group();
@@ -44,15 +38,13 @@ class MyContents  {
         this.coralsGroup = new THREE.Group();
         this.starfishGroup = new THREE.Group();
         this.fishGroup = new THREE.Group();
-        this.bubblesGroup = new THREE.Group();
         this.ventsGroup = new THREE.Group();
         this.sandPuffs = [];
         this.maxSandPuffs = 12;
 
-        // Bubble LOD settings
-        this.bubbleLODDistance = 15.0;
-        this.bubbleLODEnabled = true;
-        this.bubbleLODStatus = 'OFF';
+        // Vent LOD settings
+        this.ventLODDistance = 15.0;
+        this.ventLODEnabled = true;
 
         // Marine snow
         this.marineSnow = null;
@@ -74,7 +66,7 @@ class MyContents  {
             total: 0
         };
 
-        // clock for per-frame delta used by bubbles / animated objects
+        // clock for per-frame delta used by animated objects
         this._clock = new THREE.Clock(); 
 
         // Raycaster and selection
@@ -234,7 +226,7 @@ class MyContents  {
      */
     init() {
 
-        // add an ambient light
+        // Ambient light
         const ambientLight = new THREE.AmbientLight(0x2d4b96, 0.3); 
         ambientLight.visible = true;
         this.app.scene.add(ambientLight);
@@ -261,12 +253,11 @@ class MyContents  {
         this.sunLight.visible = true;
         // small bias to reduce shadow acne
         if (this.sunLight.shadow && this.sunLight.shadow.bias === undefined) this.sunLight.shadow.bias = -0.0005;
-        // add to scene (target is already set above)
         this.app.scene.add(this.sunLight);
         this.app.scene.add(this.sunLight.target);
 
 
-        // Create a Plane Mesh with basic material (floor/background)
+        // Create a Plane Mesh with basic material (floor)
         // add sufficient segments so displacement/normal details can bend the mesh locally
         let plane = new THREE.PlaneGeometry( 20, 20, 20, 20 );
         this.planeMesh = new THREE.Mesh( plane, this.planeMaterial );
@@ -276,15 +267,12 @@ class MyContents  {
         this.sandPuffFloorY = this.planeMesh.position.y;
         this.ground = this.planeMesh;
         this.terrainGroup.add(this.planeMesh);
-        const posAttr = plane.getAttribute('position');
         
         // Force BVH generation for the plane
         try {
             const opts = this._getBVHOptionsForMesh(this.planeMesh) || this.bvhOptions;
             this.planeMesh.geometry.boundsTree = new MeshBVH(this.planeMesh.geometry, opts);
-        } catch (e) {
-            console.warn("Failed to build BVH for plane:", e);
-        }
+        } catch (e) {}
         
         this.app.scene.add(this.terrainGroup);
         this.app.scene.add(this.starfishGroup);
@@ -295,8 +283,6 @@ class MyContents  {
 
         const planeSize = 20; // matches PlaneGeometry(20,20)
         const half = planeSize / 2;
-        // Make walls tall enough to reach the marine snow spawn height.
-        // Marine snow is created with height = 12, so set wallHeight = marineSnowHeight + extendDown
         const wallHeight = 13;
         const wallThickness = 0.2;
         const glassThickness = 0.05;
@@ -313,7 +299,7 @@ class MyContents  {
         // (we still want them to receive light so they look lit)
         if (leftWall.mesh) { leftWall.mesh.castShadow = false; leftWall.mesh.receiveShadow = true; }
 
-        // +X wall (right) -- oriented along Z (white walls as requested)
+        // +X wall (right) -- oriented along Z
         const rightWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0xffffff });
         rightWall.setPosition(half + wallThickness / 2, wallPosY, 0);
         this.app.scene.add(rightWall);
@@ -337,17 +323,11 @@ class MyContents  {
             const ceilingY = wallHeight - extendDown - 0.6; // lowered by ~1 unit
             this.waterCeiling = new MyWaterCeiling(this.app, { size: planeSize, segments: 128 });
             this.waterCeiling.addToScene(this.app.scene, ceilingY);
-        } catch (e) {
-            console.warn('Failed to create MyWaterCeiling:', e);
-        }
+        } catch (e) {}
 
         // Spawn scene objects
-        for (let i = 0; i < this.maxRocks; ++i) {
-            this.spawnRandomRock();
-        }
-        for (let i = 0; i < this.maxCorals; ++i) {
-            this.spawnRandomCoral();
-        }
+        for (let i = 0; i < this.maxRocks; ++i) this.spawnRandomRock();
+        for (let i = 0; i < this.maxCorals; ++i) this.spawnRandomCoral();
         for (let i = 0; i < 15; ++i) this.spawnRandomStarfish();
 
 
@@ -357,7 +337,7 @@ class MyContents  {
         this.flock = new MyFlock({ app: this.app, count: this.maxFish, center: new THREE.Vector3(0, 4.0, 0), spawnRadius: 8.0, sceneBounds: 9.6, scalesTexture: this.scalesTexture });
         this.fishGroup.add(this.flock.group);
 
-        // Add a hydrothermal vent (GPU particles)
+        // Add a hydrothermal vent
         // keep vents on the plane area (plane size 20 -> range +/-10)
         const ventPos = new THREE.Vector3((Math.random() * 2 - 1) * 9.0, 0.0, (Math.random() * 2 - 1) * 9.0);
         this.hydroVent = new MyVent({ count: 25000, radius: 0.35, height: 3.0, position: ventPos });
@@ -366,11 +346,9 @@ class MyContents  {
         // Enable accelerated raycasting on Mesh objects (uses MeshBVH)
         try {
             THREE.Mesh.prototype.raycast = acceleratedRaycast;
-        } catch (e) {
-            // ignore if not available
-        }
+        } catch (e) {}
 
-        // install pointer event for picking (selection)
+        // install pointer event for interactive selection
         const canvas = this.app && this.app.renderer ? this.app.renderer.domElement : null;
         if (canvas) {
             canvas.addEventListener('pointerdown', this._onPointerDown.bind(this));
@@ -382,9 +360,8 @@ class MyContents  {
         this.submarine.traverse((child) => {
             if (child.isMesh) {
                 // Check if this is a shield part (shield parts have renderOrder = 999)
-                const isShieldPart = child.renderOrder === 999 || 
-                                     (this.submarine.shieldParts && this.submarine.shieldParts.includes(child));
-                
+                const isShieldPart = child.renderOrder === 999 || (this.submarine.shieldParts && this.submarine.shieldParts.includes(child));
+                // Remove shadows for shield parts
                 if (!isShieldPart) {
                     child.castShadow = true;
                     child.receiveShadow = true;
@@ -442,7 +419,7 @@ class MyContents  {
         if (this.tv) staticRoots.push(this.tv);
         if (this.tv2) staticRoots.push(this.tv2);
 
-        // include the room walls if present (local variables declared earlier)
+        // include the room walls if present
         if (typeof leftWall !== 'undefined' && leftWall) staticRoots.push(leftWall);
         if (typeof rightWall !== 'undefined' && rightWall) staticRoots.push(rightWall);
         if (typeof backGlass !== 'undefined' && backGlass) staticRoots.push(backGlass);
@@ -456,15 +433,6 @@ class MyContents  {
         const staticGenerator = new StaticGeometryGenerator(staticRoots);
         staticGenerator.attributes = ['position'];
         const mergedGeometry = staticGenerator.generate();
-
-        if (posAttr && posAttr.count) {
-            const samples = Math.min(5, posAttr.count);
-            const samplePositions = [];
-            for (let i = 0; i < samples; ++i) {
-                samplePositions.push([posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i)]);
-            }
-            console.log('Merged collider sample positions:', samplePositions);
-        }
 
         // Build BVH on merged geometry
         mergedGeometry.boundsTree = new MeshBVH(mergedGeometry, this.bvhOptions);
@@ -501,7 +469,7 @@ class MyContents  {
                     if (obj.material.bumpMap) { obj.material.bumpMap.anisotropy = maxAniso; }
                 }
             });
-        } catch (e) { /* ignore */ }
+        } catch (e) {}
     }
 
     _updateObstacles() { this.collisionManager.updateObstacles(); }
@@ -545,11 +513,11 @@ class MyContents  {
                     try {
                         const opts = this._getBVHOptionsForMesh(child) || this.bvhOptions;
                         child.geometry.boundsTree = new MeshBVH(child.geometry, opts);
-                    } catch (e) { /* ignore */ }
+                    } catch (e) {}
                 }
             }
         });
-        
+
         this.rockPool.push(rock);
         this.rocksGroup.add(rock);
     }
@@ -596,7 +564,7 @@ class MyContents  {
                     try {
                         const opts = this._getBVHOptionsForMesh(child) || this.bvhOptions;
                         child.geometry.boundsTree = new MeshBVH(child.geometry, opts);
-                    } catch (e) { /* ignore */ }
+                    } catch (e) {}
                 }
             }
         });
@@ -675,45 +643,32 @@ class MyContents  {
      * this method is called from the render method of the app
      * */
     update() {
-        const now = () => (typeof performance !== 'undefined') ? performance.now() : Date.now();
-        const frameStart = now();
-        let flockTime = 0, coralTime = 0, ventTime = 0, marineSnowTime = 0, submarineTime = 0, submarineCollisionTime = 0;
-
         const delta = (this.app && this.app.timePaused) ? 0 : this._clock.getDelta();
         const elapsed = (this.app && this.app.timePaused) ? this._clock.elapsedTime : this._clock.elapsedTime;
 
         // 1. Update Animations
-        const flockStart = now();
         if (this.flock) this.flock.update(delta);
-        flockTime = now() - flockStart;
 
-        const coralStart = now();
         for (let i = 0; i < this.coralPool.length; ++i) {
             if (this.coralPool[i]) this.coralPool[i].update(delta);
         }
-        coralTime = now() - coralStart;
 
-        const ventStart = now();
         if (this.hydroVent) {
             this.hydroVent.update(elapsed);
             // Simple LOD check
-            if (this.bubbleLODEnabled && this.app && this.app.camera) {
-                const ventWorldPos = new THREE.Vector3();
-                this.hydroVent.getWorldPosition(ventWorldPos);
-                const dist = ventWorldPos.distanceTo(this.app.camera.position);
-                if (dist > this.bubbleLODDistance) {
+            if (this.ventLODEnabled && this.app && this.app.camera) {
+                const ventPos = new THREE.Vector3();
+                this.hydroVent.getWorldPosition(ventPos);
+                const dist = ventPos.distanceTo(this.app.camera.position);
+                if (dist > this.ventLODDistance) {
                     this.hydroVent.setLOD('low');
-                    this.bubbleLODStatus = 'ON (Low Detail)';
                 } else {
                     this.hydroVent.setLOD('high');
-                    this.bubbleLODStatus = 'OFF (High Detail)';
                 }
             }
         }
         if (this.tv && typeof this.tv.update === 'function') this.tv.update(delta);
-        ventTime = now() - ventStart;
 
-        const marineSnowStart = now();
         if (this.marineSnow) this.marineSnow.update(delta);
         for (let i = this.sandPuffs.length - 1; i >= 0; i--) {
             const puff = this.sandPuffs[i];
@@ -723,23 +678,21 @@ class MyContents  {
                 this.sandPuffs.splice(i, 1);
             }
         }
-        marineSnowTime = now() - marineSnowStart;
 
         // 2. Update Submarine Movement
-        const submarineStart = now();
         if (this.submarine) {
             this.submarine.handleKeyboard(this.keysPressed);
             this.submarine.update(delta);
             
             // Check if submarine is above the hydrothermal vent
             if (this.hydroVent) {
-                const ventWorldPos = new THREE.Vector3();
-                this.hydroVent.getWorldPosition(ventWorldPos);
+                const ventPos = new THREE.Vector3();
+                this.hydroVent.getWorldPosition(ventPos);
                 const subPos = this.submarine.position;
                 
                 // Check horizontal distance (XZ plane)
-                const dx = subPos.x - ventWorldPos.x;
-                const dz = subPos.z - ventWorldPos.z;
+                const dx = subPos.x - ventPos.x;
+                const dz = subPos.z - ventPos.z;
                 const horizontalDist = Math.sqrt(dx * dx + dz * dz);
                 
                 // Get vent radius and height
@@ -749,7 +702,7 @@ class MyContents  {
                 // Particles start at tower top and rise by uHeight (same as tower height)
                 // So total particle column height is: tower top + particle rise height
                 const particleRiseHeight = towerHeight; // particles rise same distance as tower height
-                const particleTop = ventWorldPos.y + towerHeight + particleRiseHeight;
+                const particleTop = ventPos.y + towerHeight + particleRiseHeight;
                 
                 // Check if submarine is within vent radius horizontally
                 if (horizontalDist < ventRadius * 3) {
@@ -757,7 +710,7 @@ class MyContents  {
                     const subBottom = subPos.y - 0.5; // approximate submarine bottom
                     
                     // Only push if submarine is above tower but below particle top
-                    if (subBottom > ventWorldPos.y + towerHeight && subBottom < particleTop) {
+                    if (subBottom > ventPos.y + towerHeight && subBottom < particleTop) {
                         // Apply upward force (same as pressing P key)
                         this.submarine.verticalSpeed += this.submarine.acceleration;
                         if (this.submarine.verticalSpeed > this.submarine.maxVerticalSpeed) {
@@ -776,10 +729,8 @@ class MyContents  {
                 this.waterCeiling.update(delta);
             }
         } catch (e) {}
-        submarineTime = now() - submarineStart;
 
         // 3. Resolve Submarine Collisions using BVH shapecast
-        const submarineCollisionStart = now();
         if (this.submarine && this.enableCollisions) {
             try {
                 const sub = this.submarine;
@@ -790,7 +741,6 @@ class MyContents  {
 
             } catch (e) { console.warn("Collision error:", e); }
         }
-        submarineCollisionTime = now() - submarineCollisionStart;
 
         // Camera Update
         if (this.app.activeCameraName === 'Submarine' && this.submarine) {
@@ -801,30 +751,6 @@ class MyContents  {
             const SubPos = this.submarine.periscopeGroup.position.clone().add(this.submarine.position).add(new THREE.Vector3(cosY * 0.35, 0.7, -sinY * 0.35));
             this.app.camera.position.copy(SubPos);
             this.app.camera.lookAt(targetPos);
-        }
-
-        // Performance logging
-        const totalTime = now() - frameStart;
-        const perf = this._perfSamples;
-        perf.frame++;
-        perf.flock += flockTime;
-        perf.coral += coralTime;
-        perf.vent += ventTime;
-        perf.marineSnow += marineSnowTime;
-        perf.submarine += submarineTime;
-        perf.submarineCollision += submarineCollisionTime;
-        perf.total += totalTime;
-        if (perf.frame % 120 === 0) {
-            const denom = perf.frame;
-            // console.info('[Perf] Sub Collision:', (perf.submarineCollision / denom).toFixed(3), 'ms');
-            perf.frame = 0;
-            perf.flock = 0;
-            perf.coral = 0;
-            perf.vent = 0;
-            perf.marineSnow = 0;
-            perf.submarine = 0;
-            perf.submarineCollision = 0;
-            perf.total = 0;
         }
     }
 
@@ -863,7 +789,7 @@ class MyContents  {
                             this.submarine.showShield(!prev);
                             toggled = true;
                         }
-                    } catch (e) { /* ignore */ }
+                    } catch (e) {}
                     break;
                 }
             }

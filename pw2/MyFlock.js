@@ -846,7 +846,6 @@ class MyFlock {
     this._perfSamples.boidCount = this.boids.length;
     if (this._perfSamples.frame % 120 === 0) {
       const f = this._perfSamples.frame;
-      console.info('[Perf] avg neighbor:', (this._perfSamples.neighborTime / f).toFixed(3), 'ms, avoidance:', (this._perfSamples.avoidanceTime / f).toFixed(3), 'ms, collision:', (this._perfSamples.collisionTime / f).toFixed(3), 'ms, total update:', (this._perfSamples.totalTime / f).toFixed(3), 'ms for', this._perfSamples.boidCount, 'boids');
       this._perfSamples.frame = 0;
       this._perfSamples.neighborTime = 0;
       this._perfSamples.avoidanceTime = 0;
