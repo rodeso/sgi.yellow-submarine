@@ -140,7 +140,7 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 - **Main Light Source:** Directional light representing sun rays penetrating water:
   - Blueish tone (RGB: #2d4b96)
   - Intensity: 15
-  - Position: (10, 20, 10)
+  - Position: (0, 20, 0)
   
 - **Shadow Configuration:**
   - Shadow map resolution: 2048×2048
@@ -187,7 +187,7 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
 - **Text Overlay (HUD):** Submarine coordinates displayed using spritesheet-based text rendering:
   - Real-time position updates
   - Custom TextRenderer class for efficient text rendering
-  - Shows X, Y, Z coordinates and periscope angle
+  - Shows X, Y, Z coordinates and submarine angle
 
 *![Screenshot: Periscope HUD with all effects](screenshots/7.png)*
 
@@ -215,6 +215,12 @@ This project presents an interactive underwater aquarium / marine ecosystem feat
   - Parabolic trajectory simulation (gravity)
   - Particles fall back to seabed with fadeout
   - Multiple puffs supported (max 12 concurrent)
+  
+- **Vent LOD:** Distance-based particle count reduction:
+  - Threshold: 15m from camera
+  - Switches to low-detail mode (fewer particles) when far
+  - GUI label shows LOD status (ON/OFF)
+  - Maintains visual quality while optimizing performance
 
 *![Screenshot: Particle systems (marine snow, vent, sand puffs)](screenshots/8.png)*
 
