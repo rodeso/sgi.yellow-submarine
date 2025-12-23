@@ -1,0 +1,14 @@
+stages:
+  - deploy
+
+pages:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - mkdir -p public
+    - cp -r pw2/* public/
+  artifacts:
+    paths:
+      - public
+  only:
+    - main
