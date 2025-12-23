@@ -304,6 +304,7 @@ class MyContents  {
         const leftWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0xffffff });
         leftWall.setPosition(-half - wallThickness / 2, wallPosY, 0);
         this.app.scene.add(leftWall);
+        this.leftWall = leftWall;
 
         // Do not let the walls cast strong shadows into the aquarium interior
         // (we still want them to receive light so they look lit)
@@ -313,11 +314,13 @@ class MyContents  {
         const rightWall = new MyWall({ width: wallThickness, height: wallHeight, thickness: planeSize, color: 0xffffff });
         rightWall.setPosition(half + wallThickness / 2, wallPosY, 0);
         this.app.scene.add(rightWall);
+        this.rightWall = rightWall;
         if (rightWall.mesh) { rightWall.mesh.castShadow = false; rightWall.mesh.receiveShadow = true; }
 
         const backGlass = new MyGlassWall({ width: planeSize, height: wallHeight, thickness: glassThickness, color: 0x88ccee, opacity: 0.25 });
         backGlass.setPosition(0, wallPosY, -half - glassThickness / 2);
         this.app.scene.add(backGlass);
+        this.backGlass = backGlass;
         // backGlass already has castShadow=false in its class, ensure it receives lighting
         if (backGlass.mesh) { backGlass.mesh.receiveShadow = true; }
 
@@ -325,6 +328,7 @@ class MyContents  {
         const frontWall = new MyWall({ width: planeSize, height: wallHeight, thickness: wallThickness, color: 0xffffff });
         frontWall.setPosition(0, wallPosY, half + wallThickness / 2);
         this.app.scene.add(frontWall);
+        this.frontWall = frontWall;
         if (frontWall.mesh) { frontWall.mesh.castShadow = false; frontWall.mesh.receiveShadow = true; }
 
         // Create a water ceiling object (module handles shader and updates)
@@ -416,52 +420,8 @@ class MyContents  {
         if (this.flock) this.flock.addAvoidTarget(this.submarine, 4.0, 4.0);
 
 
-        // Build a single merged BVH collider for static geometry using StaticGeometryGenerator
-
-        // Collect static scene roots (don't clone meshes) and let the
-        // StaticGeometryGenerator apply each mesh.matrixWorld so positions
-        // are generated in world-space. This avoids transform baking errors.
-        const staticRoots = [];
-        if (this.coralsGroup) staticRoots.push(this.coralsGroup);
-        if (this.rocksGroup) staticRoots.push(this.rocksGroup);
-        if (this.ventsGroup) staticRoots.push(this.ventsGroup);
-        if (this.planeMesh) staticRoots.push(this.planeMesh);
-        if (this.tv) staticRoots.push(this.tv);
-        if (this.tv2) staticRoots.push(this.tv2);
-
-        // include the room walls if present
-        if (typeof leftWall !== 'undefined' && leftWall) staticRoots.push(leftWall);
-        if (typeof rightWall !== 'undefined' && rightWall) staticRoots.push(rightWall);
-        if (typeof backGlass !== 'undefined' && backGlass) staticRoots.push(backGlass);
-        if (typeof frontWall !== 'undefined' && frontWall) staticRoots.push(frontWall);
-
-        // Include water ceiling so the merged collider contains the top surface
-        if (this.waterCeiling && this.waterCeiling.mesh) staticRoots.push(this.waterCeiling.mesh);
-        // Ensure world matrices for roots are up-to-date
-        staticRoots.forEach(r => r.updateMatrixWorld(true));
-
-        const staticGenerator = new StaticGeometryGenerator(staticRoots);
-        staticGenerator.attributes = ['position'];
-        const mergedGeometry = staticGenerator.generate();
-
-        // Build BVH on merged geometry
-        mergedGeometry.boundsTree = new MeshBVH(mergedGeometry, this.bvhOptions);
-
-        // Create a non-rendering collider mesh used for collision queries and debugging
-        const collider = new THREE.Mesh(mergedGeometry, new THREE.MeshBasicMaterial({ wireframe: true, opacity: 0.05, transparent: true }));
-        collider.name = 'MergedLevelCollider';
-        collider.visible = false; // default hidden; toggled by BVH helper controls
-        this.app.scene.add(collider);
-
-        // Register collider with collision manager so collision queries can use it
-        if (this.collisionManager) {
-            this.collisionManager.levelCollider = collider;
-            // also add to bvh helper map so helpers/visibility toggles work
-            const helper = new MeshBVHHelper(collider, 7);
-            helper.visible = this.showBVHHelper;
-            this.collisionManager._bvhHelpers.set(collider.uuid, { mesh: collider, helper });
-            if (helper.visible) this.app.scene.add(helper);
-        }
+        // Build merged collider for the level (may be rebuilt later)
+        this.rebuildLevelCollider();
 
         // Texture Filtering
         try {
@@ -502,6 +462,72 @@ class MyContents  {
 
     clearAllBVHHelpers() {
         this.collisionManager.toggleAllBVHHelpers(false);
+    }
+
+    rebuildLevelCollider() {
+        try {
+            // Collect static scene roots (don't clone meshes) and let the
+            // StaticGeometryGenerator apply each mesh.matrixWorld so positions
+            // are generated in world-space. This avoids transform baking errors.
+            const staticRoots = [];
+            if (this.coralsGroup) staticRoots.push(this.coralsGroup);
+            if (this.rocksGroup) staticRoots.push(this.rocksGroup);
+            if (this.ventsGroup) staticRoots.push(this.ventsGroup);
+            if (this.planeMesh) staticRoots.push(this.planeMesh);
+            if (this.tv) staticRoots.push(this.tv);
+            if (this.tv2) staticRoots.push(this.tv2);
+
+            // include the room walls if present
+            if (this.leftWall) staticRoots.push(this.leftWall);
+            if (this.rightWall) staticRoots.push(this.rightWall);
+            if (this.backGlass) staticRoots.push(this.backGlass);
+            if (this.frontWall) staticRoots.push(this.frontWall);
+
+            // Include water ceiling so the merged collider contains the top surface
+            if (this.waterCeiling && this.waterCeiling.mesh) staticRoots.push(this.waterCeiling.mesh);
+            // Ensure world matrices for roots are up-to-date
+            staticRoots.forEach(r => r.updateMatrixWorld(true));
+
+            const staticGenerator = new StaticGeometryGenerator(staticRoots);
+            staticGenerator.attributes = ['position'];
+            const mergedGeometry = staticGenerator.generate();
+
+            // Build BVH on merged geometry
+            mergedGeometry.boundsTree = new MeshBVH(mergedGeometry, this.bvhOptions);
+
+            // Create a non-rendering collider mesh used for collision queries and debugging
+            const collider = new THREE.Mesh(mergedGeometry, new THREE.MeshBasicMaterial({ wireframe: true, opacity: 0.05, transparent: true }));
+            collider.name = 'MergedLevelCollider';
+            collider.visible = false; // default hidden; toggled by BVH helper controls
+
+            // Clean up previous collider/helper if present
+            try {
+                if (this.collisionManager && this.collisionManager.levelCollider) {
+                    const prev = this.collisionManager.levelCollider;
+                    if (prev.parent) prev.parent.remove(prev);
+                    if (this.collisionManager._bvhHelpers && this.collisionManager._bvhHelpers.has(prev.uuid)) {
+                        const entry = this.collisionManager._bvhHelpers.get(prev.uuid);
+                        if (entry && entry.helper && entry.helper.parent) entry.helper.parent.remove(entry.helper);
+                        this.collisionManager._bvhHelpers.delete(prev.uuid);
+                    }
+                }
+            } catch (e) {}
+
+            // Add new collider to scene and register with collision manager
+            this.app.scene.add(collider);
+            if (this.collisionManager) {
+                this.collisionManager.levelCollider = collider;
+                try {
+                    const helper = new MeshBVHHelper(collider, 7);
+                    helper.visible = this.showBVHHelper;
+                    if (!this.collisionManager._bvhHelpers) this.collisionManager._bvhHelpers = new Map();
+                    this.collisionManager._bvhHelpers.set(collider.uuid, { mesh: collider, helper });
+                    if (helper.visible) this.app.scene.add(helper);
+                } catch (e) {}
+            }
+        } catch (e) {
+            console.warn('rebuildLevelCollider error:', e);
+        }
     }
 
     spawnRandomRock() {
@@ -546,6 +572,7 @@ class MyContents  {
             }
         }
         this.maxRocks = newCount;
+        try { this.rebuildLevelCollider(); } catch (e) {}
     }
 
     updateRockShaderColors(adjustValue) {
@@ -570,6 +597,7 @@ class MyContents  {
             }
         }
         this.maxCorals = newCount;
+        try { this.rebuildLevelCollider(); } catch (e) {}
     }
 
     updateCoralSize(scale) {
